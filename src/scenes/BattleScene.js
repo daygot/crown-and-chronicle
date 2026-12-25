@@ -65,7 +65,7 @@ export class BattleScene extends Phaser.Scene {
     this.duelY = h*(wide?0.605:0.536);
     const heading = this.label(this.stage,cx,wide?40:98,FIELDS[this.field].name,wide?30:23,COLORS.goldLight,true);
     heading.setScale(Math.min(1,(wide?this.w*0.35:this.w*0.86)/heading.width));
-    const roundLabel = this.campaign.replaying ? 'REPLAY  ·  ROUND' : 'ROUND';
+    const roundLabel = (this.campaign.replaying ? 'REPLAY  ·  ' : '') + (r.chapter ? `CH. ${r.chapter}  ·  R.` : 'ROUND');
     this.label(this.stage,cx,wide?72:126,`${roundLabel}  ${r.round}`,12);
     [r.playerLeaderId, r.rivalLeaderId].forEach((id,side)=>{
       const d = side ? 1 : -1;

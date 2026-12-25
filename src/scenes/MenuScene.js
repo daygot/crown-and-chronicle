@@ -3,8 +3,9 @@ import { registerIcons } from '../icons.js';
 import { ICON_NAMES, registerPortraits } from '../sprites/portraits.js';
 import { backdrop } from '../sprites/landscape.js';
 import { house } from '../sprites/heraldry.js';
-import { text, icon, COLORS, FONT_DISPLAY, cssColor } from '../ui/widgets.js';
+import { text, icon, button, panel, COLORS, FONT_DISPLAY, cssColor } from '../ui/widgets.js';
 import { burst, shine, rule } from '../ui/effects.js';
+import { loadDynasty } from '../game/save.js';
 import { haptic } from '../haptics.js';
 
 export class MenuScene extends Phaser.Scene {
@@ -17,6 +18,9 @@ export class MenuScene extends Phaser.Scene {
 
   create() {
     this.starting = false;
+    this.endless = false;
+    this.saved = loadDynasty();
+    this.replacing = null;
     this.reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.coarse = window.matchMedia('(any-pointer: coarse)').matches;
     this.leaders = shuffle(LEADERS).slice(0, 3);
@@ -39,7 +43,7 @@ export class MenuScene extends Phaser.Scene {
     const root = this.root;
     root.removeAll(true);
     const wide = width / height >= 1.04 || width >= 810;
-    const h = wide ? 730 : 788;
+    const h = (wide ? 770 : 828) + (this.saved ? 52 : 0);
     const scale = Math.max(0.01, Math.min((height - 14) / h, (width - 20) / (wide ? 874 : 345), 1.65));
     const w = Math.min((width - 20) / scale, wide ? 1000 : 490);
     const cx = w / 2;
@@ -62,13 +66,25 @@ export class MenuScene extends Phaser.Scene {
     const gold = title.context.createLinearGradient(0,8,0,title.height-8);
     ['#fffbe5','#fff0b9','#ffca65','#ed9942','#ffea9b'].forEach((color,i)=>gold.addColorStop(i/4,color));
     title.setFill(gold).setShadow(0,4,'#170e20',2,true,true).setScale(Math.min(1,(w-6)/title.width));
-    text(this,root,cx,wide ? 184 : 148,'CHOOSE YOUR LEADER',{
-      fontSize:wide?'15px':'13px',fontStyle:'700',letterSpacing:3,origin:0.5,strokeThickness:4
+    const modeY = wide ? 190 : 153;
+    for (const endless of [false, true]) {
+      const active = endless === this.endless;
+      button(this, root, {
+        x: cx + (endless ? 1 : -1) * 79, y: modeY, w: 150, h: 41,
+        iconName: endless ? 'flag' : 'crown', label: endless ? 'Endless' : 'Classic',
+        textColor: active ? COLORS.goldLight : COLORS.muted, selected: active,
+        fill: active ? 0x493017 : COLORS.panelDark, onClick: () => this.mode(endless)
+      });
+    }
+    const description = this.endless ? 'Rebuild each chapter with one Legend and lasting Legacies.'
+      : 'Defeat three rivals to win the crown.';
+    text(this, root, cx, modeY + 40, description, {
+      fontSize: '11px', origin: 0.5, strokeThickness: 3, align: 'center', wordWrap: w - 8
     });
     this.cards = this.leaders.map((leader,i)=>{
       const cw = wide ? (w-48)/3 : w, ch = wide ? 436 : 175;
       const x = wide ? cw/2 + i*(cw+24) : cx;
-      const y = wide ? 444 : 265+i*187;
+      const y = wide ? 484 : 305+i*187;
       const card = this.add.container(x,y);
       root.add(card);
       this.leaderCard(card,leader,i,cw,ch,wide);
@@ -90,9 +106,51 @@ export class MenuScene extends Phaser.Scene {
       }
       return card;
     });
-    text(this,root,cx,h-25,this.coarse?'Tap a banner to begin':'Click a banner or press 1, 2 or 3',{
-      origin:0.5,fontSize:wide?'15px':'13px',color:'#fff3d0',strokeThickness:3
+    if (this.saved) {
+      const { player, dynasty, round } = this.saved.run;
+      const leader = LEADERS.find(l => l.id === player.leaderId);
+      button(this, root, {
+        x: cx, y: h - 70, w: 330, h: 42, iconName: 'play', stroke: COLORS.gold,
+        label: `Resume · ${leader.name} · Ch. ${dynasty.chapter}, R. ${round}`,
+        onClick: () => this.resume()
+      });
+    }
+    const hint = this.coarse ? 'Tap a leader to begin' : '1–3  Choose leader    ·    E  Switch mode' + (this.saved ? '    ·    R  Resume' : '');
+    text(this,root,cx,h-25,hint,{
+      origin:0.5,fontSize:wide?'14px':'12px',color:'#fff3d0',strokeThickness:3
     });
+    if (this.replacing != null) {
+      const y = h / 2;
+      root.add(this.add.rectangle(cx, y, width / scale, height / scale, COLORS.bg, 0.85).setInteractive());
+      panel(this, root, cx - 168, y - 88, 336, 176, { stroke: COLORS.gold });
+      text(this, root, cx, y - 51, 'Replace saved dynasty?', {
+        origin: 0.5, fontFamily: FONT_DISPLAY, fontSize: '21px', color: cssColor(COLORS.goldLight)
+      });
+      text(this, root, cx, y - 10, 'Starting a new Endless run will replace your saved chapter and all its Legacies.', {
+        origin: 0.5, align: 'center', wordWrap: 294, fontSize: '12px'
+      });
+      button(this, root, { x: cx - 74, y: y + 43, w: 134, h: 44, label: 'Cancel', onClick: () => this.cancelReplace() });
+      button(this, root, { x: cx + 74, y: y + 43, w: 134, h: 44, label: 'Start new', stroke: COLORS.red,
+        onClick: () => this.startLeader(this.replacing) });
+    }
+  }
+
+  mode(endless) {
+    if (this.starting || this.replacing != null || this.endless === endless) return;
+    this.endless = endless;
+    this.layout();
+  }
+
+  resume() {
+    if (this.starting || this.replacing != null || !this.saved) return;
+    this.starting = true;
+    this.scene.start('Game', this.saved);
+    this.saved = null;
+  }
+
+  cancelReplace() {
+    this.replacing = null;
+    this.layout();
   }
 
   leaderCard(card,leader,i,w,h,wide) {
@@ -155,9 +213,19 @@ export class MenuScene extends Phaser.Scene {
   }
 
   choose(i) {
+    if (this.starting || this.replacing != null) return;
+    if (this.endless && this.saved) {
+      this.replacing = i;
+      this.layout();
+      return;
+    }
+    this.startLeader(i);
+  }
+
+  startLeader(i) {
     if (this.starting) return;
     this.starting=true;
-    const start=()=>this.scene.start('Game',{leaderId:this.leaders[i].id});
+    const start=()=>this.scene.start('Game',{leaderId:this.leaders[i].id, endless:this.endless});
     if (this.reduced) return start();
     haptic('tick');
     this.cards.forEach((card,j)=>{
@@ -171,6 +239,14 @@ export class MenuScene extends Phaser.Scene {
   }
 
   onKey(event) {
+    if (this.starting || event.repeat) return;
+    if (this.replacing != null) {
+      if (event.key === 'Escape') this.cancelReplace();
+      if (event.key === 'Enter') this.startLeader(this.replacing);
+      return;
+    }
+    if (event.key.toLowerCase() === 'e') return this.mode(!this.endless);
+    if (event.key.toLowerCase() === 'r') return this.resume();
     if (['1','2','3'].includes(event.key)) this.choose(Number(event.key)-1);
     else if (event.key==='Enter' || event.key===' ') this.choose(0);
   }

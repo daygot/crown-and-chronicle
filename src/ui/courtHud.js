@@ -22,8 +22,8 @@ export function drawStatus(scene) {
   const title = label(scene, 60, y, compact ? name : leader.name, compact ? 14 : 18, COLORS.ink, true);
   title.setOrigin(0, 0.5).setScale(Math.min(1, (compact ? 84 : 178)/title.width));
   scene.infoTarget(compact ? 72 : 117, y, compact ? 134 : 224, 46, {
-    title: leader.name, meta: leader.title, body: leader.legacy, note: `Decree: ${leader.decree}`
-  });
+    title: leader.name, meta: leader.title, body: leader.legacy, note: `Decree: ${leader.decree}` + (run.dynasty ? '\nOpen Dynasty & Save  [T]' : '')
+  }, run.dynasty ? () => scene.openDynasty() : null);
 
   const step = compact ? 52 : 68;
   const resources = [
@@ -44,7 +44,11 @@ export function drawStatus(scene) {
   const event = active || getUpcomingTurningPoint(run);
   const rx = compact ? w/2 : w/2 - 12, ry = compact ? 75 : y;
   const round = `Round ${run.round}`;
-  label(scene, rx, ry, round, compact ? 17 : 21, COLORS.goldLight, true);
+  if (run.dynasty) {
+    label(scene, rx, ry - 10, scene.saveFailed ? 'UNSAVED' : `CHAPTER ${run.dynasty.chapter}`,
+      10, scene.saveFailed ? COLORS.red : COLORS.gold, false);
+  }
+  label(scene, rx, run.dynasty ? ry + 7 : ry, round, compact ? 17 : 21, COLORS.goldLight, true);
   if (event) {
     icon(scene, root, rx+60, ry, active ? 'flame' : 'clock', 15, active ? 0xff9657 : COLORS.muted);
   }

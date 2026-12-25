@@ -4,7 +4,33 @@ A single-player auto-battler of leaders, legends, and long games. Build a Court,
 
 ## Run
 
-Open the game preview and choose a leader. The prototype is built with Phaser 4 and runs entirely in the browser with no build step.
+Open the game preview or run `python3 -m http.server 8000` from the repository root and visit [localhost:8000](http://localhost:8000). The game runs entirely in the browser with Phaser 4. No build step is required.
+
+Choose **Classic** for a single contest against three rivals or **Endless** for an ongoing dynasty. Then choose your leader.
+
+## Endless mode
+
+Each time you defeat all three rivals, you can retire undefeated or begin another chapter.
+
+1. **Keep one Legend.** Pick a portrait to carry that figure and its permanent upgrades forward. If you have no Legends, crown one of your current figures.
+2. **Choose one Dynasty Legacy.** Pick from three random options. Each choice lasts for the rest of the run and stacks with previous choices.
+3. **Rebuild.** Start at Round 1 in Era 1 with full Stability, the same leader, your chosen Legend and a new shop. Other figures, Edicts, discounts and the list of fallen figures reset. Each new trio of rivals starts with two figures, including a stronger Legend. Rival recruits grow stronger every chapter.
+
+| Legacy | Effect per pick |
+|---|---|
+| Imperial Treasury | +1 Authority each round |
+| Citadel | +6 starting Stability each chapter |
+| Royal Scouts | One extra free refresh each round |
+| Royal Armory | +1 Attack for new figures |
+| Palace Guard | +2 Health for new figures |
+
+[See the chapter victory screen](docs/endless.png)
+
+### Saving a dynasty
+
+Endless autosaves locally in one slot in the current browser. Tap your leader to inspect Legacies or **Save & Quit**. Choose **Resume** on the title screen. Reloading during combat returns to the resolved report. Reloading during succession returns to that report with the same three Legacy offers.
+
+Classic leaves the save alone. Confirming a replacement, retiring or acknowledging a defeat ends the saved run. If storage is unavailable, the Court displays **UNSAVED** and Save & Quit keeps you in the game.
 
 ## Core loop
 
@@ -14,7 +40,7 @@ Open the game preview and choose a leader. The prototype is built with Phaser 4 
 
 ## Chronicle
 
-After your first battle, open the book beside the round number to review your reign. Each page shows both Battle Plans, remaining Stability, Renown and the campaign log. Replay uses the recorded strikes, so watching or skipping a battle never deals damage or grants rewards twice. You can also browse the Chronicle from the results screen. Starting a new game or reloading the page clears the history.
+After your first battle, open the book beside the round number to review your reign. Each page shows both Battle Plans, remaining Stability, Renown and the campaign log. Replay uses the recorded strikes, so watching or skipping a battle never deals damage or grants rewards twice. You can also browse the Chronicle from the results screen. Classic history lasts until you restart or reload. Endless keeps lifetime totals and the latest 24 recordings across chapters. When browser storage is tight, the saved copy retains fewer older recordings.
 
 ## Controls
 
@@ -22,6 +48,11 @@ Hover for details, or hold an action icon on touch to preview it without spendin
 
 | Action | Touch / mouse | Key |
 |---|---|---|
+| Switch mode / resume at title | Tap Classic, Endless or Resume | `E` / `R` |
+| Inspect dynasty / save and quit | Tap your leader, then Save & Quit | `T`, then `S` |
+| Pick a Legend after victory | Tap a portrait | `←` / `→` |
+| Select a Legacy and continue | Tap a Legacy, then Begin Chapter | `1`–`3`, then `Enter` |
+| Retire after victory | Tap Retire and confirm | `R`, then `Enter` or `Esc` to cancel |
 | Inspect a Court offer | Tap the card | `1`–`6` |
 | Inspect the Archive | Tap the Archive tile | `E` |
 | Recruit selected offer / cast Edict | Tap the cart or scroll button | `B` |
@@ -61,3 +92,8 @@ Hover for details, or hold an action icon on touch to preview it without spendin
 - AI rivals do not use Decrees or Edicts.
 - Summoned combat tokens do not persist beyond combat.
 - The full design document lives separately from this prototype.
+
+
+## Tests
+
+Run `node --test tests/*.test.mjs` with Node 22.7+ from the repository root. The tests exercise the engine, scene transitions and browser save handling without a renderer.

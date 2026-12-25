@@ -7,9 +7,17 @@ import {
   nextTurningPointAfter, figuresForEra, edictsForEra
 } from '../data/cards.js';
 import { simulateCombat } from './combat.js';
+import { LEGACIES, HISTORY_LIMIT, heirs, rivalStrength } from './dynasty.js';
 
 let uidCounter = 0;
-let tokenCounter = 0;
+
+// A reload resets the module counter, but saved boards and offers keep their IDs.
+export function reserveFigureIds(game) {
+  const figures = [...game.player.board, ...game.player.shop, ...game.rivals.flatMap(r => r.board)];
+  for (const figure of figures) {
+    if (figure) uidCounter = Math.max(uidCounter, Number(figure.uid.slice(4)));
+  }
+}
 
 function newUid() {
   uidCounter += 1;
@@ -34,7 +42,7 @@ export function defaultPending() {
   };
 }
 
-export function createFigureInstance(cardId) {
+export function createFigureInstance(cardId, bonuses = {}) {
   const card = figureById(cardId);
   return {
     uid: newUid(),
@@ -43,15 +51,21 @@ export function createFigureInstance(cardId) {
     text: card.text,
     era: card.era,
     callings: [...card.callings],
-    atk: card.atk,
-    hp: card.hp,
+    atk: card.atk + (bonuses.armory ?? 0),
+    hp: card.hp + 2 * (bonuses.guard ?? 0),
     legend: false,
     renown: 0,
     token: !!card.token
   };
 }
 
-export function createGame(playerLeaderId) {
+export function createGame(playerLeaderId, { endless = false } = {}) {
+  const dynasty = endless ? { chapter: 1, completedRounds: 0, legacies: {}, offers: [] } : null;
+  return createChapter(playerLeaderId, dynasty);
+}
+
+function createChapter(playerLeaderId, dynasty, heir = null) {
+  const strength = rivalStrength(dynasty?.chapter ?? 1);
   const otherLeaders = shuffle(LEADERS.filter((leader) => leader.id !== playerLeaderId));
   const rivals = otherLeaders.slice(0, 3).map((leader, index) => ({
     id: `rival-${index}`,
@@ -60,7 +74,7 @@ export function createGame(playerLeaderId) {
     title: leader.title,
     stability: START_STABILITY,
     era: 1,
-    board: createAiBoard(1, 1),
+    board: createAiBoard(1, strength),
     alive: true,
     momentum: 0,
     ascendedThisRound: false
@@ -68,6 +82,7 @@ export function createGame(playerLeaderId) {
 
   const game = {
     round: 1,
+    dynasty,
     player: createPlayer(playerLeaderId),
     rivals,
     rivalId: null,
@@ -80,8 +95,30 @@ export function createGame(playerLeaderId) {
     stats: { battlesWon: 0, legends: 0, damageDealt: 0 }
   };
 
+  if (heir) game.player.board.push(heir);
+  game.player.stability += 6 * (dynasty?.legacies.citadel ?? 0);
   startPlayerTurn(game);
   return game;
+}
+
+// Validate both selections before touching the completed chapter.
+export function beginNextChapter(game, uid, legacy) {
+  const d = game.dynasty;
+  if (!d || !game.over || game.result !== 'victory' || !d.offers.includes(legacy)) return false;
+  const heir = heirs(game).find(f => f.uid === uid);
+  if (!heir) return false;
+  if (!heir.legend) {
+    makeLegend(heir);
+    game.stats.legends += 1;
+  }
+  const next = createChapter(game.player.leaderId, {
+    chapter: d.chapter + 1,
+    completedRounds: d.completedRounds + game.round,
+    legacies: { ...d.legacies, [legacy]: (d.legacies[legacy] ?? 0) + 1 },
+    offers: []
+  }, heir);
+  Object.assign(game, next, { stats: game.stats, campaigns: game.campaigns });
+  return true;
 }
 
 function createPlayer(leaderId) {
@@ -113,19 +150,19 @@ export function startPlayerTurn(game) {
   game.activeTurningPoint = turningPointForRound(game.round);
 
   const mansa = mansaAuthority(p.board);
-  p.authority = authorityForRound(game.round) + p.nextTurnAuthority + mansa;
+  p.authority = authorityForRound(game.round) + p.nextTurnAuthority + mansa + (game.dynasty?.legacies.treasury ?? 0);
   p.nextTurnAuthority = 0;
   p.decreeUsed = false;
   p.edictsCastThisTurn = 0;
   p.refreshUsedThisTurn = 0;
-  p.freeRefreshesThisTurn = 0;
+  p.freeRefreshesThisTurn = game.dynasty?.legacies.scouts ?? 0;
   p.pending = defaultPending();
   p.ascendedThisRound = false;
 
   if (p.frozen) {
     p.frozen = false;
   } else {
-    p.shop = rollCourt(p.era, courtSlots(p.era));
+    p.shop = rollCourt(p.era, courtSlots(p.era), game.dynasty?.legacies);
     p.edictOffer = p.era >= 2 ? rollEdict(p.era) : null;
   }
 
@@ -181,7 +218,7 @@ export function getUpcomingTurningPoint(game) {
 
 // ── Shop / recruitment ──────────────────────────────────────────────────────
 
-export function rollCourt(era, count) {
+export function rollCourt(era, count, bonuses) {
   const current = FIGURES.filter((figure) => figure.era === era);
   const lower = FIGURES.filter((figure) => figure.era < era);
   const out = [];
@@ -192,10 +229,10 @@ export function rollCourt(era, count) {
     } else {
       card = pickRandom(lower);
     }
-    out.push(createFigureInstance(card.id));
+    out.push(createFigureInstance(card.id, bonuses));
   }
   if (era > 1 && current.length > 0 && !out.some((figure) => figure.era === era)) {
-    out[0] = createFigureInstance(pickRandom(current).id);
+    out[0] = createFigureInstance(pickRandom(current).id, bonuses);
   }
   return out;
 }
@@ -216,15 +253,18 @@ export function figureCost(game) {
   return game.activeTurningPoint?.id === 'revolution' ? 2 : 3;
 }
 
-export function canFreeRefresh(game) {
+function hasFreeFirstRefresh(game) {
   const p = game.player;
-  if (p.freeRefreshesThisTurn > 0) return true;
   if (p.refreshUsedThisTurn === 0) {
     if (p.leaderId === 'cleopatra') return true;
     if (p.permanentFreeRefresh) return true;
     if (game.activeTurningPoint?.id === 'industrial') return true;
   }
   return false;
+}
+
+export function canFreeRefresh(game) {
+  return game.player.freeRefreshesThisTurn > 0 || hasFreeFirstRefresh(game);
 }
 
 export function refreshCost(game) {
@@ -235,16 +275,17 @@ export function refreshCourt(game) {
   const p = game.player;
   if (game.over) return { ok: false, reason: 'The match is over.' };
   const free = canFreeRefresh(game);
+  const keepScouts = game.dynasty?.legacies.scouts && hasFreeFirstRefresh(game);
   if (!free && p.authority < 1) {
     return { ok: false, reason: 'Not enough Authority to refresh.' };
   }
-  if (free && p.freeRefreshesThisTurn > 0) {
+  if (free && p.freeRefreshesThisTurn > 0 && !keepScouts) {
     p.freeRefreshesThisTurn -= 1;
   } else if (!free) {
     p.authority -= 1;
   }
   p.refreshUsedThisTurn += 1;
-  p.shop = rollCourt(p.era, courtSlots(p.era));
+  p.shop = rollCourt(p.era, courtSlots(p.era), game.dynasty?.legacies);
   p.frozen = false;
   return { ok: true, cost: free ? 0 : 1 };
 }
@@ -303,7 +344,7 @@ export function chooseDiscover(game, cardId) {
   if (game.player.board.length >= MAX_BOARD) {
     return { ok: false, reason: 'Your court is full.' };
   }
-  const figure = createFigureInstance(cardId);
+  const figure = createFigureInstance(cardId, game.dynasty?.legacies);
   game.player.board.push(figure);
   const triples = combineTriples(game.player.board);
   if (triples.length > 0) {
@@ -373,11 +414,7 @@ export function ascend(game) {
   p.ascendDiscount = 0;
   p.frozen = false;
 
-  p.shop = rollCourt(p.era, courtSlots(p.era));
-  const current = FIGURES.filter((figure) => figure.era === p.era);
-  if (current.length > 0 && !p.shop.some((figure) => figure.era === p.era)) {
-    p.shop[0] = createFigureInstance(pickRandom(current).id);
-  }
+  p.shop = rollCourt(p.era, courtSlots(p.era), game.dynasty?.legacies);
   p.edictOffer = p.era >= 2 ? rollEdict(p.era) : null;
 
   let authorityGain = 0;
@@ -500,7 +537,7 @@ function castEdictInternal(game, edict) {
   } else if (edict.id === 'memoirs') {
     const last = p.chronicle[p.chronicle.length - 1];
     if (last && p.board.length < MAX_BOARD) {
-      p.board.push(createFigureInstance(last.cardId));
+      p.board.push(createFigureInstance(last.cardId, game.dynasty?.legacies));
       const triples = combineTriples(p.board);
       if (triples.length > 0) {
         game.stats.legends += triples.length;
@@ -732,10 +769,12 @@ export function resolveRound(game, setup, playerPlan) {
     if (getAliveRivals(game).length === 0) {
       game.over = true;
       game.result = 'victory';
+      if (game.dynasty) game.dynasty.offers = shuffle(Object.keys(LEGACIES)).slice(0, 3);
     }
   }
 
   const report = {
+    chapter: game.dynasty?.chapter,
     round: game.round,
     rivalName: rival.name,
     rivalLeaderId: rival.leaderId,
@@ -758,6 +797,7 @@ export function resolveRound(game, setup, playerPlan) {
     nextRound: game.round + 1
   };
   game.campaigns.push(report);
+  if (game.dynasty && game.campaigns.length > HISTORY_LIMIT) game.campaigns.shift();
   return report;
 }
 
@@ -805,10 +845,22 @@ function counterPlan(plan) {
 
 // ── AI ──────────────────────────────────────────────────────────────────────
 
-function createAiBoard(era, count) {
+function recruitRivalFigure(era, bonus) {
+  const figure = createFigureInstance(aiPickFigure(era).id);
+  figure.atk += bonus;
+  figure.hp += bonus;
+  return figure;
+}
+
+function createAiBoard(era, { count, bonus, champion }) {
   const board = [];
   for (let i = 0; i < count; i += 1) {
-    board.push(createFigureInstance(aiPickFigure(era).id));
+    board.push(recruitRivalFigure(era, bonus));
+  }
+  if (champion) {
+    makeLegend(board[0]);
+    board[0].atk += champion;
+    board[0].hp += champion;
   }
   return board;
 }
@@ -834,6 +886,7 @@ function pickAiPlan(ai, enemyBoard) {
 }
 
 function recruitAi(ai, game) {
+  const { bonus } = rivalStrength(game.dynasty?.chapter ?? 1);
   let authority = authorityForRound(game.round) + mansaAuthority(ai.board);
   const tp = game.activeTurningPoint;
   const cost = tp?.id === 'revolution' ? 2 : 3;
@@ -858,12 +911,12 @@ function recruitAi(ai, game) {
   while (authority >= cost && ai.board.length < MAX_BOARD && guard < 12) {
     guard += 1;
     authority -= cost;
-    ai.board.push(createFigureInstance(aiPickFigure(ai.era).id));
+    ai.board.push(recruitRivalFigure(ai.era, bonus));
     const triples = combineTriples(ai.board);
     for (const triple of triples) {
       if (ai.board.length < MAX_BOARD) {
         const targetEra = Math.min(6, triple.era + 1);
-        ai.board.push(createFigureInstance(aiPickFigure(targetEra).id));
+        ai.board.push(recruitRivalFigure(targetEra, bonus));
       }
     }
   }

@@ -3,6 +3,7 @@
 import { CALLINGS, leaderById } from '../data/cards.js';
 import { fieldKey } from '../sprites/landscape.js';
 import { FIELDS } from '../sprites/palette.js';
+import { LEGACIES, heirs, rivalStrength } from '../game/dynasty.js';
 import { shine } from './effects.js';
 import {
   panel, text, icon, button, drawCard, COLORS, FONT_DISPLAY, cssColor
@@ -14,6 +15,8 @@ export function renderModal(scene, root, modal, uiW, designH) {
   overlay.setInteractive();
   root.add(overlay);
 
+  if (modal.type === 'succession') return renderSuccession(scene, root, modal, uiW, designH);
+  if (modal.type === 'dynasty') return renderDynasty(scene, root, uiW, designH);
   if (modal.type === 'battlePlan') return renderBattlePlan(scene, root, modal, uiW, designH);
   if (modal.type === 'discover') return renderDiscover(scene, root, modal, uiW, designH);
   if (modal.type === 'zhuge') return renderZhuge(scene, root, modal, uiW, designH);
@@ -294,9 +297,11 @@ function renderReport(scene, root, modal, uiW, designH) {
   const damage = won ? `${report.rivalDamage} damage dealt` : lost ? `${report.playerDamage} damage taken` : 'No damage';
   fieldBanner(scene, root, mx, my, mw, field);
   if (archive) closeButton(scene, root, mx + mw - 30, my + 30);
-  text(scene, root, cx, my + 30, `ROUND ${report.round}   /   ${FIELDS[field].name.toUpperCase()}`, {
+  const round = report.chapter ? `CH. ${report.chapter} · R. ${report.round}` : `ROUND ${report.round}`;
+  const bannerLabel = text(scene, root, cx, my + 30, `${round}   /   ${FIELDS[field].name.toUpperCase()}`, {
     fontSize: '10px', fontStyle: '700', letterSpacing: 1, origin: 0.5, strokeThickness: 3
   });
+  bannerLabel.setScale(Math.min(1, (mw - 106) / bannerLabel.width));
   text(scene, root, cx, my + 63, won ? 'Victory' : lost ? 'Defeat' : 'Draw', {
     fontFamily: FONT_DISPLAY, fontSize: '32px', fontStyle: '700', color: cssColor(resultColor), origin: 0.5, strokeThickness: 4
   });
@@ -363,15 +368,121 @@ function renderReport(scene, root, modal, uiW, designH) {
   } else {
     button(scene, root, {
       x: cx + 70, y, w: 126, h: 44, iconName: report.over ? 'trophy' : 'arrow-right',
-      label: report.over ? 'Results' : 'Continue', fill: 0x3a2f18, stroke: COLORS.gold,
+      label: report.over && !(report.chapter && report.result === 'victory') ? 'Results' : 'Continue', fill: 0x3a2f18, stroke: COLORS.gold,
       textColor: COLORS.goldLight, onClick: () => scene.reportContinue()
     });
   }
-  const page = `Chronicle   ·   ${report.round} / ${campaigns.length}`;
+  const page = `Chronicle   ·   ${modal.index + 1} / ${campaigns.length}`;
   const hint = archive ? page + (scene.coarse ? '' : '    ·    ← → browse    P replay    Esc close') : 'P replay    ·    Enter continue';
   if (archive || !scene.coarse) text(scene, root, cx, my + 548, hint, {
     fontSize: '10px', color: cssColor(COLORS.muted), origin: 0.5
   });
+}
+
+function renderSuccession(scene, root, modal, uiW, designH) {
+  const game = scene.run;
+  const d = game.dynasty;
+  const { mx, my, mw } = frame(scene, root, uiW, designH, 602, 474);
+  const cx = uiW / 2;
+  const center = (y, value, size, color = COLORS.ink, display = false) =>
+    text(scene, root, cx, my + y, value, {
+      origin: 0.5, fontSize: `${size}px`, color: cssColor(color), align: 'center',
+      fontFamily: display ? FONT_DISPLAY : undefined, fontStyle: display ? '700' : 'normal',
+      wordWrap: mw - 38, strokeThickness: y <= 120 ? 3 : 0
+    });
+  fieldBanner(scene, root, mx, my, mw, scene.field);
+  center(31, `CHAPTER ${d.chapter}   ·   VICTORY`, 11, COLORS.goldLight);
+  center(63, 'Your dynasty endures', 24, COLORS.ink, true);
+  const total = d.completedRounds + game.round;
+  center(95, `Rounds  ${total}     ·     Wins  ${game.stats.battlesWon}     ·     Legends  ${game.stats.legends}`, 11);
+
+  if (modal.retiring) {
+    icon(scene, root, cx, my + 209, 'trophy', 52, COLORS.goldLight);
+    center(283, 'Retire undefeated?', 24, COLORS.goldLight, true);
+    center(349, 'End this run and clear its saved progress. You can still review the Chronicle before returning to the menu.', 13);
+    button(scene, root, { x: cx, y: my + 438, w: 204, h: 46, label: 'Retire dynasty', stroke: COLORS.gold,
+      onClick: () => scene.retireDynasty() });
+    button(scene, root, { x: cx, y: my + 499, w: 204, h: 44, label: 'Go back',
+      onClick: () => { modal.retiring = false; scene.render(); } });
+    return;
+  }
+
+  const options = heirs(game);
+  const chosen = options.find(f => f.uid === modal.uid);
+  center(142, chosen.legend ? 'Keep one Legend' : 'Crown one figure as a Legend', 17, COLORS.goldLight, true);
+  const step = Math.min(56, (mw - 30) / options.length);
+  options.forEach((f, i) => {
+    const x = cx + (i - (options.length - 1)/2) * step;
+    const active = f.uid === chosen.uid;
+    panel(scene, root, x - step/2 + 2, my + 161, step - 4, 57, {
+      fill: active ? 0x513719 : COLORS.panelDark, stroke: active ? COLORS.goldLight : COLORS.faint,
+      strokeWidth: active ? 2 : 1
+    });
+    root.add(scene.add.image(x, my + 181, `portrait-${f.cardId}`).setDisplaySize(31, 31));
+    const stats = text(scene, root, x, my + 207, `${f.atk}/${f.hp}`, {
+      origin: 0.5, color: cssColor(active ? COLORS.goldLight : COLORS.ink), fontSize: '10px'
+    });
+    stats.setScale(Math.min(1, (step - 7) / stats.width));
+    rowHit(scene, root, x, my + 189, step - 2, 57, () => scene.selectHeir(f.uid));
+  });
+  center(235, `${chosen.name}  ·  Era ${chosen.era}`, 12);
+  center(265, 'Choose a Dynasty Legacy', 17, COLORS.goldLight, true);
+  center(285, 'Lasts for this run. Repeated choices stack.', 11, COLORS.muted);
+  d.offers.forEach((id, i) => {
+    const item = LEGACIES[id];
+    const active = modal.legacy === id;
+    const y = my + 304 + i * 55;
+    const rank = (d.legacies[id] ?? 0) + 1;
+    panel(scene, root, mx + 16, y, mw - 32, 49, {
+      fill: active ? 0x493018 : COLORS.panelDark, stroke: active ? COLORS.goldLight : 0x4b5073,
+      strokeWidth: active ? 2 : 1
+    });
+    icon(scene, root, mx + 39, y + 24, item.icon, 20, COLORS.goldLight);
+    text(scene, root, mx + 60, y + 6, `${i + 1}   ${item.name}${rank > 1 ? '   ×' + rank : ''}`, {
+      fontFamily: FONT_DISPLAY, fontSize: '14px', fontStyle: '700', color: cssColor(COLORS.goldLight)
+    });
+    text(scene, root, mx + 60, y + 27, item.text, { fontSize: '11px', color: cssColor(COLORS.ink) });
+    if (active) icon(scene, root, mx + mw - 36, y + 24, 'check', 16, COLORS.goldLight);
+    rowHit(scene, root, cx, y + 24, mw - 32, 49, () => scene.selectLegacy(id));
+  });
+  const { bonus, champion } = rivalStrength(d.chapter + 1);
+  center(492, `Era 1 · Full Stability · Rival figures +${bonus}/+${bonus}\nRival Legends gain an extra +${champion}/+${champion}.`, 11, COLORS.muted);
+  button(scene, root, { x: cx - 94, y: my + 544, w: 86, h: 44, label: 'Retire',
+    onClick: () => scene.retireDynasty() });
+  button(scene, root, { x: cx + 49, y: my + 544, w: 180, h: 44, label: `Begin Chapter ${d.chapter + 1}`,
+    iconName: 'flag', fill: 0x493018, stroke: COLORS.gold, textColor: COLORS.goldLight, disabled: !modal.legacy,
+    onClick: () => scene.continueDynasty() });
+  center(582, scene.coarse ? 'Only the selected Legend travels with you.' : '← →  Legend     1–3  Legacy     Enter  Begin     R  Retire', 10, COLORS.muted);
+}
+
+function renderDynasty(scene, root, uiW, designH) {
+  const { dynasty: d, round, stats } = scene.run;
+  const { mx, my, mw } = frame(scene, root, uiW, designH, 532, 460);
+  const cx = uiW / 2;
+  closeButton(scene, root, mx + mw - 28, my + 28);
+  text(scene, root, mx + 20, my + 20, `DYNASTY   /   CHAPTER ${d.chapter}`, {
+    fontFamily: FONT_DISPLAY, fontStyle: '700', fontSize: '16px', color: cssColor(COLORS.goldLight)
+  });
+  text(scene, root, mx + 20, my + 56, `Round ${round}   ·   ${d.completedRounds + round - 1} battles fought   ·   ${stats.battlesWon} wins`, {
+    fontSize: '12px'
+  });
+  text(scene, root, mx + 20, my + 85, 'Defeat all three rivals to carry one Legend and a new Legacy into the next chapter. Legacies stack.', {
+    fontSize: '12px', color: cssColor(COLORS.muted), wordWrap: mw - 40
+  });
+  Object.entries(LEGACIES).forEach(([id, item], i) => {
+    const y = my + 145 + i * 53;
+    const rank = d.legacies[id] ?? 0;
+    const color = rank ? COLORS.goldLight : COLORS.faint;
+    icon(scene, root, mx + 33, y + 16, item.icon, 19, color);
+    text(scene, root, mx + 56, y, item.name, { fontSize: '13px', fontStyle: '700', color: cssColor(color) });
+    text(scene, root, mx + 56, y + 19, item.text, { fontSize: '11px', color: cssColor(COLORS.muted) });
+    text(scene, root, mx + mw - 24, y, `×${rank}`, { fontSize: '12px', color: cssColor(color), origin: { x: 1, y: 0 } });
+  });
+  text(scene, root, cx, my + 423, scene.saveFailed ? 'Save unavailable. Keep this page open.' : 'Autosaved in this browser.', {
+    fontSize: '11px', origin: 0.5, color: cssColor(scene.saveFailed ? COLORS.red : COLORS.muted)
+  });
+  button(scene, root, { x: cx, y: my + 473, w: 188, h: 44, label: scene.coarse ? 'Save & Quit' : 'Save & Quit   [S]',
+    stroke: COLORS.gold, onClick: () => scene.saveAndQuit() });
 }
 
 function renderGameOver(scene, root, modal, uiW, designH) {
@@ -399,7 +510,8 @@ function renderGameOver(scene, root, modal, uiW, designH) {
 
   const p = game.player;
   const lines = [
-    `Rounds survived: ${game.round}`,
+    ...(game.dynasty ? [`Chapters conquered: ${game.dynasty.chapter - (victory ? 0 : 1)}`] : []),
+    `Rounds survived: ${(game.dynasty?.completedRounds ?? 0) + game.round}`,
     `Final Stability: ${p.stability}`,
     `Legends made: ${game.stats.legends}`,
     `Campaigns won: ${game.stats.battlesWon}`,
@@ -479,8 +591,13 @@ function renderHelp(scene, root, modal, uiW, designH) {
     fontFamily: FONT_DISPLAY, fontSize: '17px', fontStyle: '700', color: cssColor(COLORS.goldLight)
   });
 
+  if (scene.run.dynasty) {
+    button(scene, root, { x: mx + mw / 2, y: my + 513, w: 228, h: 42, iconName: 'flag',
+      label: 'Dynasty Legacies & Save', stroke: COLORS.gold, onClick: () => scene.openDynasty() });
+  }
+
   const help = [
-    'GOAL — Be the last sovereign standing. Each round you recruit, then fight one rival. Lose all 30 Stability and your dynasty falls.',
+    scene.run.dynasty ? 'ENDLESS — Tap your leader for Legacies or to save and quit. Each victory lets you keep one Legend and add a permanent Legacy.' : 'GOAL — Be the last sovereign standing. Each round you recruit, then fight one rival. Lose all 30 Stability and your dynasty falls.',
     'AUTHORITY — Your per-turn currency. It rises from 3 to 10. Figures cost 3 (2 during the Age of Revolution), a refresh costs 1, and Edicts cost 1–4.',
     'ASCEND — Spend Authority to reach the next Era. Higher Eras unlock stronger figures and the Archive. Ascending refreshes the Court for free. The cost falls each round you stay low.',
     'BATTLE PLANS — Before combat choose Vanguard (leftmost figure gains Attack), Phalanx (rightmost gains Taunt and Health; all gain Health), or Envelopment (first attack snipes the lowest-Health enemy, ignoring Taunt).',

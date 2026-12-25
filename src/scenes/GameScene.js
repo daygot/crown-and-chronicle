@@ -4,7 +4,7 @@ import { MAX_BOARD, CALLINGS, ERA_NAMES } from '../data/cards.js';
 import { registerIcons } from '../icons.js';
 import { ICON_NAMES, registerPortraits } from '../sprites/portraits.js';
 import {
-  createGame, advanceRound, getRival, figureCost, refreshCourt,
+  createGame, beginNextChapter, advanceRound, getRival, figureCost, refreshCourt,
   toggleFreeze, buyFigure, chooseDiscover, sellFigure, moveFigure,
   ascend, buyEdict, edictCost, canCastEdict, useDecree, zhugeChoices,
   castZhugeEdict, preparePlayerCombat, resolveRound, canTriple
@@ -12,6 +12,8 @@ import {
 import {
   panel, text, icon, drawCard, initTip, attachTip, COLORS, FONT_DISPLAY, cssColor
 } from '../ui/widgets.js';
+import { heirs } from '../game/dynasty.js';
+import { saveDynasty, clearDynasty } from '../game/save.js';
 import { renderModal } from '../ui/modals.js';
 import { drawStatus, drawActions } from '../ui/courtHud.js';
 import { backdrop } from '../sprites/landscape.js';
@@ -25,9 +27,12 @@ export class GameScene extends Phaser.Scene {
 
   init(data) {
     this.leaderId = data?.leaderId || 'napoleon';
-    this.run = data?.run ?? createGame(this.leaderId);
+    this.run = data?.run ?? createGame(this.leaderId, { endless: data?.endless });
+    this.resuming = !!data?.resuming;
+    this.saveFailed = !!data?.saveFailed;
     this.selected = data?.selected ?? null;
     this.modal = data?.report ? { type: 'report', report: data.report } : null;
+    if (this.resuming && this.run.pendingDiscovers.length) this.modal = { type: 'discover' };
     if (data?.chronicleIndex != null) {
       this.modal = { type: 'chronicle', index: data.chronicleIndex };
     }
@@ -65,8 +70,10 @@ export class GameScene extends Phaser.Scene {
       if (this.toastTimer) this.toastTimer.remove();
     });
 
+    if (!this.modal) this.checkpoint();
     this.layout();
-    if (!this.modal) chapter(this, this.root, this.uiW/2, 300, this.uiW, 'ROUND 1', 'Your reign begins', 'crown');
+    if (!this.modal) chapter(this, this.root, this.uiW/2, 300, this.uiW, `ROUND ${this.run.round}`,
+      this.resuming ? 'Your reign resumes' : 'Your reign begins', 'crown');
   }
 
   onResize() {
@@ -338,6 +345,10 @@ export class GameScene extends Phaser.Scene {
     this.render();
   }
 
+  checkpoint(reportPending = false) {
+    if (this.run.dynasty) this.saveFailed = !saveDynasty(this.run, reportPending);
+  }
+
   // ── Player actions ────────────────────────────────────────────────────────
 
   selectBoard(uid) {
@@ -364,6 +375,7 @@ export class GameScene extends Phaser.Scene {
     if (this.modal) return;
     const result = buyFigure(this.run, index);
     if (!result.ok) return this.showToast(result.reason);
+    this.checkpoint();
     this.selected = null;
     haptic('tick');
     if (result.triples?.length) this.modal = { type: 'discover' };
@@ -375,6 +387,7 @@ export class GameScene extends Phaser.Scene {
     if (this.modal) return;
     const result = buyEdict(this.run);
     if (!result.ok) return this.showToast(result.reason);
+    this.checkpoint();
     this.selected = null;
     if (this.run.pendingDiscovers.length > 0) this.modal = { type: 'discover' };
     this.showToast(`${result.edict.name} is cast.`);
@@ -385,19 +398,24 @@ export class GameScene extends Phaser.Scene {
     if (this.modal || this.selected?.type !== 'board') return;
     const result = sellFigure(this.run, this.selected.uid);
     if (!result.ok) return this.showToast(result.reason);
+    this.checkpoint();
     this.selected = null;
     this.showToast(`Sold ${result.figure.name} for +${result.gain} Authority.`);
   }
 
   doMove(direction) {
     if (this.modal || this.selected?.type !== 'board') return;
-    if (moveFigure(this.run, this.selected.uid, direction).ok) this.render();
+    if (moveFigure(this.run, this.selected.uid, direction).ok) {
+      this.checkpoint();
+      this.render();
+    }
   }
 
   doRefresh() {
     if (this.modal) return;
     const result = refreshCourt(this.run);
     if (!result.ok) return this.showToast(result.reason);
+    this.checkpoint();
     this.selected = null;
     this.deal = true;
     this.render();
@@ -406,6 +424,7 @@ export class GameScene extends Phaser.Scene {
   doFreeze() {
     if (this.modal) return;
     const frozen = toggleFreeze(this.run);
+    this.checkpoint();
     this.render();
     if (frozen) burst(this, this.root, this.uiW / 2, 480, 0x85eaff, 38);
   }
@@ -422,6 +441,7 @@ export class GameScene extends Phaser.Scene {
     }
     const result = useDecree(this.run);
     if (!result.ok) return this.showToast(result.reason);
+    this.checkpoint();
     this.showToast('Decree issued for this turn.');
     burst(this, this.root, this.uiW/2, 280, COLORS.goldLight, 38);
   }
@@ -430,6 +450,7 @@ export class GameScene extends Phaser.Scene {
     if (this.modal) return;
     const result = ascend(this.run);
     if (!result.ok) return this.showToast(result.reason);
+    this.checkpoint();
     this.selected = null;
     const bonus = result.authorityGain > 0 ? ` Augustus grants +${result.authorityGain} Authority.` : '';
     this.deal = true;
@@ -449,15 +470,17 @@ export class GameScene extends Phaser.Scene {
   choosePlan(planId) {
     if (this.modal?.type !== 'battlePlan') return;
     const report = resolveRound(this.run, this.combatSetup, planId);
+    this.checkpoint(true);
     this.combatSetup = null;
     this.selected = null;
     this.modal = { type: 'march' };
-    this.scene.start('Battle', { run: this.run, leaderId: this.leaderId, report });
+    this.scene.start('Battle', { run: this.run, leaderId: this.leaderId, report, saveFailed: this.saveFailed });
   }
 
   chooseDiscoverCard(cardId) {
     const result = chooseDiscover(this.run, cardId);
     if (!result.ok) return this.showToast(result.reason);
+    this.checkpoint();
     if (this.run.pendingDiscovers.length === 0) this.modal = null;
     this.render();
   }
@@ -465,6 +488,7 @@ export class GameScene extends Phaser.Scene {
   chooseZhuge(choice) {
     const result = castZhugeEdict(this.run, choice.edict);
     if (!result.ok) return this.showToast(result.reason);
+    this.checkpoint();
     this.modal = this.run.pendingDiscovers.length > 0 ? { type: 'discover' } : null;
     this.showToast(`${result.edict.name} is cast.`);
     if (!this.modal) burst(this, this.root, this.uiW/2, 285, 0xb898ff, 44);
@@ -472,7 +496,7 @@ export class GameScene extends Phaser.Scene {
 
   closeModal() {
     if (!this.modal) return;
-    if (!['rival', 'help', 'zhuge', 'chronicle'].includes(this.modal.type)) return;
+    if (!['rival', 'help', 'zhuge', 'chronicle', 'dynasty'].includes(this.modal.type)) return;
     this.modal = this.run.over ? { type: 'gameOver' } : null;
     this.render();
   }
@@ -499,7 +523,7 @@ export class GameScene extends Phaser.Scene {
     // Battle plays snapshots only. Keep the page index so replay cannot advance the round.
     this.modal = { type: 'march' };
     this.scene.start('Battle', {
-      run: this.run, leaderId: this.leaderId, selected: this.selected,
+      run: this.run, leaderId: this.leaderId, selected: this.selected, saveFailed: this.saveFailed,
       report: report ?? this.run.campaigns[index], chronicleIndex: index, replaying: true
     });
   }
@@ -508,12 +532,18 @@ export class GameScene extends Phaser.Scene {
     if (this.modal?.type !== 'report') return;
     const report = this.modal.report;
     if (report.over) {
-      this.modal = { type: 'gameOver' };
+      if (this.run.dynasty && this.run.result === 'victory') {
+        this.modal = { type: 'succession', uid: heirs(this.run)[0].uid, legacy: null };
+      } else {
+        if (this.run.dynasty) clearDynasty();
+        this.modal = { type: 'gameOver' };
+      }
       this.render();
       return;
     }
     this.deal = !this.run.player.frozen;
     advanceRound(this.run);
+    this.checkpoint();
     this.setField();
     this.modal = null;
     this.combatSetup = null;
@@ -525,6 +555,55 @@ export class GameScene extends Phaser.Scene {
     chapter(this, this.root, this.uiW/2, 300, this.uiW, heading,
       turning?.name ?? ERA_NAMES[this.run.player.era], turning ? 'flame' : 'flag',
       turning ? 0xff9860 : COLORS.goldLight);
+  }
+
+  openDynasty() {
+    if (!this.run.dynasty || (this.modal && this.modal.type !== 'help')) return;
+    this.modal = { type: 'dynasty' };
+    this.render();
+  }
+
+  saveAndQuit() {
+    if (this.modal?.type !== 'dynasty') return;
+    this.checkpoint();
+    if (this.saveFailed) return this.render();
+    this.scene.start('Menu');
+  }
+
+  selectHeir(uid) {
+    if (this.modal?.type !== 'succession' || !heirs(this.run).some(f => f.uid === uid)) return;
+    this.modal.uid = uid;
+    this.render();
+  }
+
+  selectLegacy(id) {
+    if (this.modal?.type !== 'succession' || !this.run.dynasty.offers.includes(id)) return;
+    this.modal.legacy = id;
+    this.render();
+  }
+
+  continueDynasty() {
+    if (this.modal?.type !== 'succession') return;
+    if (!beginNextChapter(this.run, this.modal.uid, this.modal.legacy)) return;
+    this.modal = null;
+    this.selected = null;
+    this.deal = true;
+    this.checkpoint();
+    this.setField();
+    this.render();
+    chapter(this, this.root, this.uiW/2, 300, this.uiW, `CHAPTER ${this.run.dynasty.chapter}`,
+      this.run.player.board[0].name, 'crown');
+  }
+
+  retireDynasty() {
+    if (this.modal?.type !== 'succession') return;
+    if (!this.modal.retiring) {
+      this.modal.retiring = true;
+    } else {
+      clearDynasty();
+      this.modal = { type: 'gameOver' };
+    }
+    this.render();
   }
 
   gameOverRestart() {
@@ -552,7 +631,22 @@ export class GameScene extends Phaser.Scene {
     const key = event.key;
 
     if (this.modal) {
-      if (this.modal.type === 'battlePlan') {
+      if (this.modal.type === 'succession') {
+        if (event.repeat) return;
+        if (this.modal.retiring) {
+          if (key === 'Escape') { this.modal.retiring = false; this.render(); }
+          if (key === 'Enter') this.retireDynasty();
+        } else if (key === 'ArrowLeft' || key === 'ArrowRight') {
+          const options = heirs(this.run);
+          const i = options.findIndex(f => f.uid === this.modal.uid);
+          this.selectHeir(options[(i + (key === 'ArrowLeft' ? -1 : 1) + options.length) % options.length].uid);
+        } else if (['1', '2', '3'].includes(key)) this.selectLegacy(this.run.dynasty.offers[Number(key)-1]);
+        else if (key === 'Enter') this.continueDynasty();
+        else if (key === 'r' || key === 'R') this.retireDynasty();
+      } else if (this.modal.type === 'dynasty') {
+        if (key === 's' || key === 'S') this.saveAndQuit();
+        else if (['Escape', 't', 'T', 'Enter'].includes(key)) this.closeModal();
+      } else if (this.modal.type === 'battlePlan') {
         if (key === '1') this.choosePlan('vanguard');
         else if (key === '2') this.choosePlan('phalanx');
         else if (key === '3') this.choosePlan('envelopment');
@@ -600,6 +694,7 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     if (['j','k','l'].includes(key)) return this.openRival(this.run.rivals['jkl'.indexOf(key)].id);
+    if (key === 't' || key === 'T') return this.openDynasty();
     if (key === 'c' || key === 'C') return this.openChronicle();
     if (key === ' ' || key === 'Enter') this.doToBattle();
     else if (key === 'r' || key === 'R') this.doRefresh();
