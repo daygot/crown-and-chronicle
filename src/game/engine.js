@@ -73,6 +73,8 @@ export function createGame(playerLeaderId) {
     rivalId: null,
     activeTurningPoint: turningPointForRound(1),
     pendingDiscovers: [],
+    // Keep battle recordings separate from the five fallen figures used by Memoirs.
+    campaigns: [],
     over: false,
     result: null,
     stats: { battlesWon: 0, legends: 0, damageDealt: 0 }
@@ -733,7 +735,7 @@ export function resolveRound(game, setup, playerPlan) {
     }
   }
 
-  return {
+  const report = {
     round: game.round,
     rivalName: rival.name,
     rivalLeaderId: rival.leaderId,
@@ -755,6 +757,8 @@ export function resolveRound(game, setup, playerPlan) {
     result: game.result,
     nextRound: game.round + 1
   };
+  game.campaigns.push(report);
+  return report;
 }
 
 function awardRenownByUid(board, uid, game, side) {

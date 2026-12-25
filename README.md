@@ -12,6 +12,10 @@ Open the game preview and choose a leader. The prototype is built with Phaser 4 
 2. **Campaign** — Press the crossed swords (or Space). Choose a Battle Plan, then watch your companies fight on Sunfall Keep, Frostveil Pass, or the Ashen Rift. Click anywhere or press Space, Enter, or Escape to skip to the report. Skipping does not change the outcome.
 3. **Aftermath** — Surviving champions gain Renown; three copies combine into a Legend and unlock a Discovery; fallen figures are recorded in your Chronicle.
 
+## Chronicle
+
+After your first battle, open the book beside the round number to review your reign. Each page shows both Battle Plans, remaining Stability, Renown and the campaign log. Replay uses the recorded strikes, so watching or skipping a battle never deals damage or grants rewards twice. You can also browse the Chronicle from the results screen. Starting a new game or reloading the page clears the history.
+
 ## Controls
 
 Hover for details, or hold an action icon on touch to preview it without spending Authority. Select a card to pin its controls; click outside or press Escape to dismiss. The bottom icons are **Refresh**, **Freeze**, **Decree**, **Ascend**, and **To Battle**.
@@ -30,6 +34,10 @@ Hover for details, or hold an action icon on touch to preview it without spendin
 | Ascend | Crown button | `A` |
 | Choose Battle Plan | Tap a plan | `1`, `2`, or `3` in the modal |
 | To Battle | Crossed-swords button | `Space` / `Enter` |
+| Open Chronicle | Book beside the round or View Chronicle on results | `C` |
+| Browse previous / next battle | Tap the page arrows | `←` / `→` |
+| Watch a battle again | Replay in the report or Chronicle | `P` |
+| Close Chronicle | Tap × | `Esc` / `C` |
 | Open Help | `?` at top right | `?` / `H` |
 | Inspect rivals | Select a rival portrait or their formation | `J`, `K`, `L` |
 | Preview status and actions | Hover or hold an icon | `I` cycles through tips |

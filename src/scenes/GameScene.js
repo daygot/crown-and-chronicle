@@ -26,8 +26,11 @@ export class GameScene extends Phaser.Scene {
   init(data) {
     this.leaderId = data?.leaderId || 'napoleon';
     this.run = data?.run ?? createGame(this.leaderId);
-    this.selected = null;
+    this.selected = data?.selected ?? null;
     this.modal = data?.report ? { type: 'report', report: data.report } : null;
+    if (data?.chronicleIndex != null) {
+      this.modal = { type: 'chronicle', index: data.chronicleIndex };
+    }
     this.combatSetup = null;
     this.toast = null;
     this.toastTimer = null;
@@ -469,10 +472,36 @@ export class GameScene extends Phaser.Scene {
 
   closeModal() {
     if (!this.modal) return;
-    if (['rival', 'help', 'zhuge'].includes(this.modal.type)) {
-      this.modal = null;
-      this.render();
-    }
+    if (!['rival', 'help', 'zhuge', 'chronicle'].includes(this.modal.type)) return;
+    this.modal = this.run.over ? { type: 'gameOver' } : null;
+    this.render();
+  }
+
+  openChronicle() {
+    if (this.modal && this.modal.type !== 'gameOver') return;
+    const index = this.run.campaigns.length - 1;
+    if (index < 0) return this.showToast('Fight your first campaign to begin the Chronicle.');
+    this.modal = { type: 'chronicle', index };
+    this.render();
+  }
+
+  turnPage(delta) {
+    if (this.modal?.type !== 'chronicle') return;
+    const index = this.modal.index + delta;
+    if (!this.run.campaigns[index]) return;
+    this.modal.index = index;
+    this.render();
+  }
+
+  replayCampaign() {
+    if (!['chronicle', 'report'].includes(this.modal?.type)) return;
+    const { index, report } = this.modal;
+    // Battle plays snapshots only. Keep the page index so replay cannot advance the round.
+    this.modal = { type: 'march' };
+    this.scene.start('Battle', {
+      run: this.run, leaderId: this.leaderId, selected: this.selected,
+      report: report ?? this.run.campaigns[index], chronicleIndex: index, replaying: true
+    });
   }
 
   reportContinue() {
@@ -541,9 +570,16 @@ export class GameScene extends Phaser.Scene {
           this.closeModal();
         }
       } else if (this.modal.type === 'report') {
-        if (key === 'Enter' || key === ' ') this.reportContinue();
+        if (key === 'p' || key === 'P') this.replayCampaign();
+        else if (key === 'Enter' || key === ' ') this.reportContinue();
+      } else if (this.modal.type === 'chronicle') {
+        if (key === 'ArrowLeft') this.turnPage(-1);
+        else if (key === 'ArrowRight') this.turnPage(1);
+        else if (key === 'p' || key === 'P') this.replayCampaign();
+        else if (['Escape', 'Esc', 'c', 'C'].includes(key)) this.closeModal();
       } else if (this.modal.type === 'gameOver') {
-        if (key === 'Enter' || key === ' ' || key === 'r' || key === 'R') this.gameOverRestart();
+        if (key === 'c' || key === 'C') this.openChronicle();
+        else if (key === 'Enter' || key === ' ' || key === 'r' || key === 'R') this.gameOverRestart();
       } else if (this.modal.type === 'rival' || this.modal.type === 'help') {
         if (key === 'Escape' || key === 'Esc' || key === 'Enter' || key === ' ') this.closeModal();
       }
@@ -564,6 +600,7 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     if (['j','k','l'].includes(key)) return this.openRival(this.run.rivals['jkl'.indexOf(key)].id);
+    if (key === 'c' || key === 'C') return this.openChronicle();
     if (key === ' ' || key === 'Enter') this.doToBattle();
     else if (key === 'r' || key === 'R') this.doRefresh();
     else if (key === 'f' || key === 'F') this.doFreeze();

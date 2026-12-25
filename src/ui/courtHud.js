@@ -48,9 +48,16 @@ export function drawStatus(scene) {
   if (event) {
     icon(scene, root, rx+60, ry, active ? 'flame' : 'clock', 15, active ? 0xff9657 : COLORS.muted);
   }
-  scene.infoTarget(rx+6, ry, 140, 40, event ? {
+  scene.infoTarget(rx+12, ry, 126, 40, event ? {
     title: event.name, meta: `${active ? 'Active' : 'Upcoming'} · Rounds ${event.rounds.join('–')}`, body: event.text
   } : { title: round, body: 'No further Turning Points.' });
+  if (run.campaigns.length) {
+    icon(scene, root, rx-73, ry, 'book-open', 21, COLORS.goldLight);
+    scene.infoTarget(rx-73, ry, 42, 40, {
+      title: coarse ? 'Chronicle' : 'Chronicle  [C]',
+      body: 'Review battle plans and replay past campaigns.'
+    }, () => scene.openChronicle());
+  }
 
   // One line of portraits doubles as the opponent selector. Only the next
   // opponent gets a name and crossed swords; the others expand on inspection.

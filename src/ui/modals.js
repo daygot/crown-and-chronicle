@@ -17,7 +17,7 @@ export function renderModal(scene, root, modal, uiW, designH) {
   if (modal.type === 'battlePlan') return renderBattlePlan(scene, root, modal, uiW, designH);
   if (modal.type === 'discover') return renderDiscover(scene, root, modal, uiW, designH);
   if (modal.type === 'zhuge') return renderZhuge(scene, root, modal, uiW, designH);
-  if (modal.type === 'report') return renderReport(scene, root, modal, uiW, designH);
+  if (modal.type === 'report' || modal.type === 'chronicle') return renderReport(scene, root, modal, uiW, designH);
   if (modal.type === 'gameOver') return renderGameOver(scene, root, modal, uiW, designH);
   if (modal.type === 'rival') return renderRival(scene, root, modal, uiW, designH);
   if (modal.type === 'help') return renderHelp(scene, root, modal, uiW, designH);
@@ -54,17 +54,6 @@ function closeButton(scene, root, x, y) {
   });
 }
 
-function continueButton(scene, root, cx, y, onClick, iconName = 'arrow-right') {
-  button(scene, root, {
-    x: cx, y, w: 78, h: 42, iconName, iconColor: COLORS.goldLight,
-    fill: 0x3a2f18, stroke: COLORS.gold,
-    onClick
-  });
-  text(scene, root, cx, y + 29, scene.coarse ? 'Tap the arrow' : 'Enter', {
-    fontSize: '8px', color: cssColor(COLORS.muted), origin: 0.5
-  });
-}
-
 function rowHit(scene, root, x, y, w, h, onClick) {
   const hit = scene.add.rectangle(x, y, w, h, COLORS.goldLight, 0.001);
   hit.setInteractive({ useHandCursor: true });
@@ -95,11 +84,7 @@ function renderBattlePlan(scene, root, modal, uiW, designH) {
   const rival = setup.rival;
   const mh = 512;
   const { mx, my, mw } = frame(scene, root, uiW, designH, mh, 500);
-  const panorama = scene.add.image(mx + mw/2, my + 62, fieldKey(scene, scene.field));
-  panorama.setDisplaySize(mw - 16, 208).setCrop(0, 0, panorama.width, panorama.height * 0.54);
-  panorama.setY(my + 112);
-  root.add(panorama);
-  root.add(scene.add.rectangle(mx + mw/2, my+64, mw - 16, 112, 0x090b1e, 0.39));
+  fieldBanner(scene, root, mx, my, mw, scene.field);
   text(scene,root,mx+mw/2,my+33,`ROUND ${scene.run.round}   /   ${FIELDS[scene.field].name.toUpperCase()}`,{
     fontSize:'11px',fontStyle:'700',letterSpacing:1,origin:0.5,color:'#fff2d4',strokeThickness:3
   });
@@ -289,30 +274,55 @@ function renderZhuge(scene, root, modal, uiW, designH) {
   });
 }
 
+function fieldBanner(scene, root, mx, my, mw, field) {
+  const panorama = scene.add.image(mx + mw/2, my + 112, fieldKey(scene, field));
+  panorama.setDisplaySize(mw - 16, 208).setCrop(0, 0, panorama.width, panorama.height * 0.54);
+  root.add(panorama);
+  root.add(scene.add.rectangle(mx + mw/2, my + 64, mw - 16, 112, 0x090b1e, 0.39));
+}
+
 function renderReport(scene, root, modal, uiW, designH) {
-  const report = modal.report;
-  const mh = 540;
-  const { mx, my, mw } = frame(scene, root, uiW, designH, mh, 540);
-
-  text(scene, root, mx + 20, my + 16, 'CAMPAIGN REPORT', {
-    fontFamily: FONT_DISPLAY, fontSize: '17px', fontStyle: '700', color: cssColor(COLORS.goldLight)
+  const archive = modal.type === 'chronicle';
+  const campaigns = scene.run.campaigns;
+  const report = archive ? campaigns[modal.index] : modal.report;
+  const { mx, my, mw } = frame(scene, root, uiW, designH, 574, 520);
+  const cx = mx + mw / 2;
+  const field = (report.round - 1) % FIELDS.length;
+  const won = report.winner === 'left';
+  const lost = report.winner === 'right';
+  const resultColor = won ? COLORS.goldLight : lost ? 0xff998a : COLORS.ink;
+  const damage = won ? `${report.rivalDamage} damage dealt` : lost ? `${report.playerDamage} damage taken` : 'No damage';
+  fieldBanner(scene, root, mx, my, mw, field);
+  if (archive) closeButton(scene, root, mx + mw - 30, my + 30);
+  text(scene, root, cx, my + 30, `ROUND ${report.round}   /   ${FIELDS[field].name.toUpperCase()}`, {
+    fontSize: '10px', fontStyle: '700', letterSpacing: 1, origin: 0.5, strokeThickness: 3
   });
-  text(scene, root, mx + 20, my + 40, `Round ${report.round} · You vs ${report.rivalName}`, {
-    fontSize: '9px', color: cssColor(COLORS.muted)
+  text(scene, root, cx, my + 63, won ? 'Victory' : lost ? 'Defeat' : 'Draw', {
+    fontFamily: FONT_DISPLAY, fontSize: '32px', fontStyle: '700', color: cssColor(resultColor), origin: 0.5, strokeThickness: 4
+  });
+  text(scene, root, cx, my + 97, damage + (report.rivalEliminated ? '  ·  Rival eliminated' : ''), {
+    fontSize: '12px', origin: 0.5, strokeThickness: 3
   });
 
-  const resultText = report.winner === 'left' ? 'VICTORY' : report.winner === 'right' ? 'DEFEAT' : 'DRAW';
-  const resultColor = report.winner === 'left' ? COLORS.goldLight : report.winner === 'right' ? COLORS.red : COLORS.muted;
-  const sealX = mx + mw - 53;
-  shine(scene,root,sealX,my+55,95,95,resultColor,0.4);
-  icon(scene,root,sealX,my+55, report.winner === 'left' ? 'trophy' : report.winner === 'right' ? 'skull' : 'scale',39,resultColor);
-  text(scene, root, mx + 20, my + 58, resultText, {
-    fontFamily: FONT_DISPLAY, fontSize: '27px', fontStyle: '700', color: cssColor(resultColor)
-  });
-
-  const damageLine = `Damage dealt ${report.rivalDamage} · Damage taken ${report.playerDamage}${report.rivalEliminated ? ' · Rival eliminated' : ''}`;
-  text(scene, root, mx + 20, my + 94, damageLine, {
-    fontSize: '8.5px', color: cssColor(COLORS.ink), wordWrap: mw - 40
+  const leaders = [
+    [report.playerLeaderId, 'You', report.playerPlan, report.playerStability, 0x79dfff],
+    [report.rivalLeaderId, report.rivalName, report.aiPlan, report.rivalStability, 0xff998a]
+  ];
+  const cardW = (mw - 40) / 2;
+  leaders.forEach(([id, name, plan, stability, color], i) => {
+    const x = mx + 16 + i * (cardW + 8);
+    panel(scene, root, x, my + 131, cardW, 72, { fill: COLORS.panelDark, stroke: color, strokeAlpha: 0.5 });
+    root.add(scene.add.image(x + 24, my + 167, `portrait-${id}`).setDisplaySize(32, 32));
+    const title = text(scene, root, x + 46, my + 147, name, {
+      fontSize: '11px', fontStyle: '700', color: cssColor(color), origin: { x: 0, y: 0.5 }
+    });
+    title.setScale(Math.min(1, (cardW - 51) / title.width));
+    text(scene, root, x + 46, my + 158, planName(plan), {
+      fontFamily: FONT_DISPLAY, fontSize: '14px', fontStyle: '700'
+    });
+    text(scene, root, x + 46, my + 181, `${stability} Stability`, {
+      fontSize: '11px', color: cssColor(COLORS.muted)
+    });
   });
 
   let renownLine = 'No survivor gained Renown.';
@@ -322,34 +332,46 @@ function renderReport(scene, root, modal, uiW, designH) {
     else if (r.legend) renownLine = `${r.name} grows +1/+1.`;
     else renownLine = `${r.name} gains Renown (${r.renown}/3).`;
   }
-  text(scene, root, mx + 20, my + 108, renownLine, {
-    fontSize: '8.5px', color: cssColor(COLORS.goldLight), wordWrap: mw - 40
+  text(scene, root, cx, my + 222, renownLine, {
+    fontSize: '11px', color: cssColor(COLORS.goldLight), origin: 0.5
   });
 
-  text(scene, root, mx + 20, my + 128, 'CAMPAIGN LOG', {
-    fontSize: '7px', fontStyle: '700', color: cssColor(COLORS.gold)
-  });
-  panel(scene, root, mx + 16, my + 140, mw - 32, 168, {
-    fill: 0x0c121d, stroke: 0x2a364a, radius: 8
-  });
+  const heading = { fontSize: '9px', fontStyle: '700', letterSpacing: 1, color: cssColor(COLORS.gold) };
+  const body = { fontSize: '11px', color: cssColor(COLORS.muted), wordWrap: mw - 52, lineSpacing: 1 };
+  text(scene, root, mx + 18, my + 244, 'CAMPAIGN LOG', heading);
+  panel(scene, root, mx + 16, my + 260, mw - 32, 146, { fill: COLORS.panelDark });
   const logLines = report.log.slice(-8);
-  const logText = (report.log.length > 8 ? '…\n' : '') + (logLines.length ? logLines.join('\n') : 'The campaign was decided before blows were exchanged.');
-  const log = text(scene, root, mx + 26, my + 148, logText, {
-    fontSize: '10px', color: cssColor(COLORS.muted), wordWrap: mw - 52, lineSpacing: 1
-  });
-  if (log.height > 152) log.setScale(152 / log.height);
+  const logText = (report.log.length > 8 ? '…\n' : '') + (logLines.join('\n') || 'The campaign was decided before blows were exchanged.');
+  const log = text(scene, root, mx + 26, my + 268, logText, body);
+  if (log.height > 130) log.setScale(130 / log.height);
 
-  text(scene, root, mx + 20, my + 318, 'ELSEWHERE', {
-    fontSize: '7px', fontStyle: '700', color: cssColor(COLORS.gold)
-  });
-  panel(scene, root, mx + 16, my + 330, mw - 32, 74, {
-    fill: 0x0c121d, stroke: 0x2a364a, radius: 8
-  });
-  text(scene, root, mx + 26, my + 338, report.world.length ? report.world.join('\n') : 'No other campaigns this round.', {
-    fontSize: '10px', color: cssColor(COLORS.muted), wordWrap: mw - 52, lineSpacing: 1
-  });
+  text(scene, root, mx + 18, my + 418, 'ELSEWHERE', heading);
+  text(scene, root, mx + 18, my + 435, report.world.join('\n') || 'No other campaigns this round.', body);
 
-  continueButton(scene, root, mx + mw / 2, my + 470, () => scene.reportContinue(), report.over ? 'trophy' : 'arrow-right');
+  const y = my + 510;
+  button(scene, root, {
+    x: archive ? cx : cx - 70, y, w: 126, h: 44, iconName: 'play', label: 'Replay',
+    onClick: () => scene.replayCampaign()
+  });
+  if (archive) {
+    for (const delta of [-1, 1]) {
+      button(scene, root, {
+        x: cx + delta * 112, y, w: 54, h: 44, iconName: delta < 0 ? 'chevron-left' : 'chevron-right',
+        disabled: !campaigns[modal.index + delta], onClick: () => scene.turnPage(delta)
+      });
+    }
+  } else {
+    button(scene, root, {
+      x: cx + 70, y, w: 126, h: 44, iconName: report.over ? 'trophy' : 'arrow-right',
+      label: report.over ? 'Results' : 'Continue', fill: 0x3a2f18, stroke: COLORS.gold,
+      textColor: COLORS.goldLight, onClick: () => scene.reportContinue()
+    });
+  }
+  const page = `Chronicle   ·   ${report.round} / ${campaigns.length}`;
+  const hint = archive ? page + (scene.coarse ? '' : '    ·    ← → browse    P replay    Esc close') : 'P replay    ·    Enter continue';
+  if (archive || !scene.coarse) text(scene, root, cx, my + 548, hint, {
+    fontSize: '10px', color: cssColor(COLORS.muted), origin: 0.5
+  });
 }
 
 function renderGameOver(scene, root, modal, uiW, designH) {
@@ -387,10 +409,15 @@ function renderGameOver(scene, root, modal, uiW, designH) {
     fontSize: '10px', color: cssColor(COLORS.ink), lineSpacing: 5
   });
 
-  text(scene, root, mx + mw / 2, my + 262, 'Play Again', {
-    fontSize: '10px', fontStyle: '700', color: cssColor(COLORS.goldLight), origin: 0.5
+  button(scene, root, {
+    x: mx + mw / 2, y: my + 258, w: 178, h: 42, iconName: 'book-open',
+    label: scene.coarse ? 'View Chronicle' : 'View Chronicle  [C]', onClick: () => scene.openChronicle()
   });
-  continueButton(scene, root, mx + mw / 2, my + 304, () => scene.gameOverRestart(), 'rotate-ccw');
+  button(scene, root, {
+    x: mx + mw / 2, y: my + 318, w: 178, h: 42, iconName: 'rotate-ccw',
+    label: 'Play Again', fill: 0x3a2f18, stroke: COLORS.gold, textColor: COLORS.goldLight,
+    onClick: () => scene.gameOverRestart()
+  });
 }
 
 function renderRival(scene, root, modal, uiW, designH) {
@@ -460,6 +487,7 @@ function renderHelp(scene, root, modal, uiW, designH) {
     'RENOWN — After combat, your highest-Attack survivor gains Renown. At 3 Renown it becomes a Legend: double its printed stats and numbers. Three copies also combine into a Legend and Discover a figure from the next Era.',
     'EDICTS — From Era 2, the Archive offers one Edict per turn. Buy it to cast immediately. Scribes, Catherines, and Hypatias reward Edict play.',
     'DECREE — Once per turn, spend 1 Authority to use your Leader’s Decree. Zhuge Liang instead discovers an Edict to cast.',
+    'CHRONICLE — Open the book beside the round number to review past campaigns. Replays never change the outcome.',
     'TURNING POINTS — Shared ages at Rounds 4, 8, and 12 change the rules for everyone for two rounds.',
     scene.coarse ? 'CONTROLS — Select a card to see its actions. Hold an action icon to preview it without spending Authority. Touch outside a tooltip to dismiss it.' : 'CONTROLS — Hover to preview. Select a card to pin actions. R refresh · F freeze · D decree · A ascend · Space battle · 1–6 select shop · E Archive · B buy/cast · Tab court · S sell · ←/→ move · I inspect status and actions · Esc clear.'
   ];
