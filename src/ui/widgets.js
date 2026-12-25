@@ -150,28 +150,180 @@ export function button(scene, root, opts) {
   if (!disabled && onClick) {
     const hit = scene.add.rectangle(x, y, w, h, bgStroke, 0.001);
     hit.setInteractive({ useHandCursor: true });
-    hit.on('pointerover', () => hit.setAlpha(0.18));
+    hit.on('pointerover', () => hit.setAlpha(0.15));
     hit.on('pointerout', () => hit.setAlpha(0.001));
-    hit.on('pointerdown', () => onClick());
+    hit.on('pointerdown', onClick);
     root.add(hit);
   }
 
   return { x, y, w, h, disabled };
 }
 
+// ── Floating tooltips ───────────────────────────────────────────────────────
+// initTip() prepares one layer per render. show() builds only the active tip,
+// so nothing is drawn while the pointer is elsewhere.
+
+export function initTip(scene, root, uiW, designH) {
+  const layer = scene.add.container(0, 0);
+  root.add(layer);
+  let owner = null;
+  scene.tip = {
+    show(content, rect, opts = {}) {
+      if (scene.modal || (scene.selected && !opts.pinned)) return;
+      layer.removeAll(true);
+      root.bringToTop(layer);
+      owner = rect;
+      drawTip(scene, layer, content, rect, opts, uiW, designH);
+    },
+    hide(rect) {
+      if (rect && owner !== rect) return;
+      layer.removeAll(true);
+      owner = null;
+    }
+  };
+  return scene.tip;
+}
+
+// Action icons commit only on a matching touch release. A hold, slide off
+// the icon, or redraw cancels the action. Card selection is always immediate.
+export function attachTip(scene, target, content, rect, opts = {}) {
+  let timer = null;
+  let finger = null;
+  const cancel = () => {
+    timer?.remove();
+    timer = null;
+    finger = null;
+  };
+  const show = () => scene.tip.show(content, rect, opts);
+  target.on('pointerover', pointer => {
+    if (!pointer.wasTouch) show();
+  });
+  target.on('pointerout', pointer => {
+    cancel();
+    if (!pointer.wasTouch && !scene.selected) scene.tip.hide(rect);
+  });
+  target.once('destroy', cancel);
+  target.on('pointerdown', pointer => {
+    cancel();
+    if (!opts.action) {
+      if (scene.selected) scene.clearSelection();
+      if (!scene.selected) show();
+    } else if (!pointer.wasTouch || opts.select) {
+      opts.action();
+    } else {
+      finger = pointer;
+      timer = scene.time.delayedCall(420, () => {
+        finger = null;
+        timer = null;
+        if (scene.selected) scene.clearSelection();
+        scene.tip.show(content, rect, opts);
+      });
+    }
+  });
+  target.on('pointerup', pointer => {
+    if (pointer !== finger) return;
+    cancel();
+    opts.action();
+  });
+}
+
+function drawTip(scene, layer, content, rect, opts, uiW, designH) {
+  const data = typeof content === 'string' ? { body: content } : content;
+  const maxW = Math.min(opts.maxWidth ?? 250, uiW - 12);
+  const wrap = maxW - 24;
+  const rows = [];
+  if (data.title) rows.push({ value: data.title, display: true, size: 14, bold: true, color: COLORS.goldLight, gap: 3 });
+  if (data.meta) rows.push({ value: data.meta, size: 10, color: data.metaColor ?? COLORS.muted, gap: 5 });
+  if (data.body) rows.push({ value: data.body, size: 10.5, color: COLORS.ink, gap: 5 });
+  if (data.note) rows.push({ value: data.note, size: 9.5, bold: true, color: data.noteColor ?? COLORS.gold, gap: 0 });
+  if (!rows.length) return;
+
+  const items = rows.map((row) => {
+    const t = scene.add.text(0, 0, row.value, {
+      fontFamily: row.display ? FONT_DISPLAY : FONT_BODY,
+      fontSize: `${row.size}px`,
+      fontStyle: row.bold ? '700' : 'normal',
+      color: cssColor(row.color),
+      align: 'center',
+      wordWrap: { width: wrap, useAdvancedWrap: true },
+      lineSpacing: 2,
+      resolution: 2
+    }).setOrigin(0.5, 0);
+    layer.add(t);
+    return { t, row };
+  });
+
+  const w = Math.min(maxW, Math.max(opts.actions ? 180 : 88, ...items.map(({ t }) => t.width)) + 24);
+  let h = 16;
+  for (const { t, row } of items) h += t.height + row.gap;
+  if (opts.actions) h += 50;
+  const gap = 9;
+  let above = opts.side !== 'below';
+  let top = above ? rect.y - gap - h : rect.y + rect.h + gap;
+  if (above && top < 4) {
+    above = false;
+    top = rect.y + rect.h + gap;
+  }
+  if (!above && top + h > designH - 4) {
+    above = true;
+    top = rect.y - gap - h;
+  }
+  top = Phaser.Math.Clamp(top, 4, Math.max(4, designH - h - 4));
+  const left = Phaser.Math.Clamp(rect.x - w / 2, 6, Math.max(6, uiW - w - 6));
+  const cx = left + w / 2;
+
+  const g = scene.add.graphics();
+  g.fillStyle(0x040516, 0.68).fillRoundedRect(left, top + 3, w, h, 7);
+  g.fillStyle(0x10132b, 0.985).fillRoundedRect(left, top, w, h, 7);
+  g.lineStyle(1, 0xc9954e, 0.95).strokeRoundedRect(left, top, w, h, 7);
+  g.lineStyle(1, 0xffe3a0, 0.16).lineBetween(left + 8, top + 2, left + w - 8, top + 2);
+  const ax = rect.x;
+  if (opts.arrow !== false && ax >= left + 10 && ax <= left + w - 10) {
+    g.fillStyle(0x10132b, 0.985);
+    if (above) {
+      g.fillTriangle(ax - 6, top + h - 1, ax + 6, top + h - 1, ax, top + h + 7);
+      g.lineStyle(1, 0xc9954e, 0.95);
+      g.lineBetween(ax - 6, top + h, ax, top + h + 7);
+      g.lineBetween(ax, top + h + 7, ax + 6, top + h);
+    } else {
+      g.fillTriangle(ax - 6, top + 1, ax + 6, top + 1, ax, top - 7);
+      g.lineStyle(1, 0xc9954e, 0.95);
+      g.lineBetween(ax - 6, top, ax, top - 7);
+      g.lineBetween(ax, top - 7, ax + 6, top);
+    }
+  }
+  layer.add(g);
+  layer.sendToBack(g);
+
+  if (opts.actions) {
+    const backdrop = scene.add.rectangle(cx, top+h/2, w, h, 0, 0.001).setInteractive();
+    layer.add(backdrop);
+    opts.actions.forEach((action, i) => {
+      button(scene, layer, {
+        x: cx + (i - (opts.actions.length - 1)/2)*58, y: top+h-29,
+        w: opts.actions.length === 1 ? 88 : 50, h: 40,
+        fill: 0x49331f, stroke: COLORS.gold, iconColor: COLORS.goldLight, ...action
+      });
+    });
+  }
+  let cursor = top + 9;
+  for (const { t, row } of items) {
+    t.setPosition(cx, cursor);
+    cursor += t.height + row.gap;
+  }
+}
+
 // Compact card used on the board, in the shop, and as a mini rival-preview tile.
 export function drawCard(scene, root, opts) {
-  const frame = scene.add.container(opts.cx, opts.cy);
+  const { w, h, figure, selected = false, onClick = null, mini = false, dim = false, tooltip = null } = opts;
+  if (!figure) return;
+  const anchorX = opts.cx, anchorY = opts.cy;
+  const frame = scene.add.container(anchorX, anchorY);
   root.add(frame);
   const face = scene.add.container();
   frame.add(face);
   root = face;
   const cx = 0, cy = 0;
-  const {
-    w, h, figure, selected = false, onClick = null, mini = false,
-    showCost = null, dim = false
-  } = opts;
-  if (!figure) return;
 
   const primary = CALLINGS[figure.callings?.[0]] || CALLINGS.sage;
   const borderColor = figure.legend ? COLORS.goldLight : (selected ? COLORS.goldLight : primary.color);
@@ -218,7 +370,7 @@ export function drawCard(scene, root, opts) {
       root.add(img);
 
       // Name.
-      const nameSize = Math.max(7, Math.min(9.5, w * 0.145));
+      const nameSize = Math.max(8, Math.min(12, w * 0.145));
       const name = scene.add.text(cx, cy + h * 0.065, figure.name, {
         resolution: 2,
         fontFamily: FONT_BODY,
@@ -267,27 +419,9 @@ export function drawCard(scene, root, opts) {
   }
 
   if (!mini) {
-    // Era badge top-right.
-    const eraBadge = scene.add.text(cx + w / 2 - 8, cy - h / 2 + 8, `${figure.era}`, {
-      fontFamily: FONT_BODY, fontSize: '8px', fontStyle: '700',
-      color: cssColor(COLORS.goldLight)
-    }).setOrigin(0.5);
-    root.add(eraBadge);
-
-    // Cost badge top-left for shop cards.
-    if (showCost != null) {
-      const costBg = scene.add.circle(cx - w / 2 + 9, cy - h / 2 + 9, 8, 0x2a2112, 1);
-      costBg.setStrokeStyle(1, COLORS.gold, 1);
-      root.add(costBg);
-      const costText = scene.add.text(cx - w / 2 + 9, cy - h / 2 + 9, `${showCost}`, {
-        fontFamily: FONT_BODY, fontSize: '9px', fontStyle: '700',
-        color: cssColor(COLORS.goldLight)
-      }).setOrigin(0.5);
-      root.add(costText);
-    } else if (figure.legend) {
+    if (figure.legend) {
       icon(scene, root, cx - w / 2 + 9, cy - h / 2 + 9, 'crown', 12, COLORS.goldLight);
     } else if (figure.renown > 0) {
-      // Renown pips.
       const pg = scene.add.graphics();
       for (let i = 0; i < 3; i += 1) {
         const filled = i < figure.renown;
@@ -301,10 +435,14 @@ export function drawCard(scene, root, opts) {
   if (onClick) {
     const hit = scene.add.rectangle(cx, cy, w, h, primary.light, 0.001);
     hit.setInteractive({ useHandCursor: true });
-    hit.on('pointerover', () => hit.setAlpha(0.12));
+    hit.on('pointerover', (pointer) => { if (!pointer.wasTouch) hit.setAlpha(0.12); });
     hit.on('pointerout', () => hit.setAlpha(0.001));
-    hit.on('pointerdown', () => onClick());
-    root.add(hit);
+    frame.add(hit);
+    if (tooltip) {
+      attachTip(scene, hit, tooltip, { x: anchorX, y: anchorY - h/2, h }, {
+        side: mini ? 'below' : 'above', action: onClick, select: !mini
+      });
+    } else hit.on('pointerdown', onClick);
   }
   if (!scene.reduced && (opts.deal || opts.arrive)) {
     face.setScale(opts.arrive ? 1.35 : 0.05, 1).setY(opts.arrive ? 35 : 9).setAlpha(0.15);

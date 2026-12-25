@@ -14,7 +14,7 @@ Open the game preview and choose a leader. The prototype is built with Phaser 4 
 
 ## Controls
 
-Everything works by tap/click. The icon buttons are, from left to right: **Refresh**, **Freeze**, **Decree**, **Ascend**, and **To Battle**.
+Hover for details, or hold an action icon on touch to preview it without spending Authority. Select a card to pin its controls; click outside or press Escape to dismiss. The bottom icons are **Refresh**, **Freeze**, **Decree**, **Ascend**, and **To Battle**.
 
 | Action | Touch / mouse | Key |
 |---|---|---|
@@ -30,8 +30,9 @@ Everything works by tap/click. The icon buttons are, from left to right: **Refre
 | Ascend | Crown button | `A` |
 | Choose Battle Plan | Tap a plan | `1`, `2`, or `3` in the modal |
 | To Battle | Crossed-swords button | `Space` / `Enter` |
-| Open Help | `?` button in the Turning Point bar | `?` / `H` |
-| Inspect rivals | Tap a rival chip or the rival panel | `J`, `K`, `L` |
+| Open Help | `?` at top right | `?` / `H` |
+| Inspect rivals | Select a rival portrait or their formation | `J`, `K`, `L` |
+| Preview status and actions | Hover or hold an icon | `I` cycles through tips |
 
 ## Implemented in this prototype
 

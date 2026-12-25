@@ -461,7 +461,7 @@ function renderHelp(scene, root, modal, uiW, designH) {
     'EDICTS — From Era 2, the Archive offers one Edict per turn. Buy it to cast immediately. Scribes, Catherines, and Hypatias reward Edict play.',
     'DECREE — Once per turn, spend 1 Authority to use your Leader’s Decree. Zhuge Liang instead discovers an Edict to cast.',
     'TURNING POINTS — Shared ages at Rounds 4, 8, and 12 change the rules for everyone for two rounds.',
-    'CONTROLS — Tap cards and icon buttons. Keys: R refresh · F freeze · D decree · A ascend · Space battle · 1–6 select shop · E Archive · B buy/cast · S sell · ←/→ move · Esc clear. Press ? for this page.'
+    scene.coarse ? 'CONTROLS — Select a card to see its actions. Hold an action icon to preview it without spending Authority. Touch outside a tooltip to dismiss it.' : 'CONTROLS — Hover to preview. Select a card to pin actions. R refresh · F freeze · D decree · A ascend · Space battle · 1–6 select shop · E Archive · B buy/cast · Tab court · S sell · ←/→ move · I inspect status and actions · Esc clear.'
   ];
 
   text(scene, root, mx + 20, my + 62, help.join('\n\n'), {

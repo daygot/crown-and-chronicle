@@ -1,24 +1,21 @@
 // Main single-player table: recruit, ascend, choose a Battle Plan, and fight.
 
-import {
-  MAX_BOARD, CALLINGS, leaderById
-} from '../data/cards.js';
+import { MAX_BOARD, CALLINGS, ERA_NAMES } from '../data/cards.js';
 import { registerIcons } from '../icons.js';
 import { ICON_NAMES, registerPortraits } from '../sprites/portraits.js';
 import {
-  createGame, advanceRound, getRival, figureCost, refreshCost, refreshCourt,
-  toggleFreeze, buyFigure, chooseDiscover, sellFigure, moveFigure, ascendCost,
+  createGame, advanceRound, getRival, figureCost, refreshCourt,
+  toggleFreeze, buyFigure, chooseDiscover, sellFigure, moveFigure,
   ascend, buyEdict, edictCost, canCastEdict, useDecree, zhugeChoices,
-  castZhugeEdict, preparePlayerCombat, resolveRound, getUpcomingTurningPoint,
-  canTriple
+  castZhugeEdict, preparePlayerCombat, resolveRound, canTriple
 } from '../game/engine.js';
 import {
-  panel, text, icon, button, drawCard, COLORS, FONT_DISPLAY, cssColor
+  panel, text, icon, drawCard, initTip, attachTip, COLORS, FONT_DISPLAY, cssColor
 } from '../ui/widgets.js';
 import { renderModal } from '../ui/modals.js';
-import { backdrop, fieldKey } from '../sprites/landscape.js';
+import { drawStatus, drawActions } from '../ui/courtHud.js';
+import { backdrop } from '../sprites/landscape.js';
 import { burst, chapter, shine } from '../ui/effects.js';
-import { ERA_NAMES } from '../data/cards.js';
 import { haptic } from '../haptics.js';
 
 export class GameScene extends Phaser.Scene {
@@ -58,7 +55,6 @@ export class GameScene extends Phaser.Scene {
     this.scale.on('resize', this.onResize, this);
     this.input.keyboard.on('keydown', this.onKey, this);
     this.input.keyboard.addCapture([13, 32, 37, 38, 39, 40]);
-
     this.events.once('shutdown', () => {
       this.scale.off('resize', this.onResize, this);
       this.input.keyboard.off('keydown', this.onKey, this);
@@ -75,10 +71,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   layout() {
-    const width = this.scale.gameSize.width;
-    const height = this.scale.gameSize.height;
-    if (!width || !height) return;
-
+    const { width, height } = this.scale.gameSize;
+    if (width < 12 || height < 40) return;
     this.setField(true);
     this.uiScale = Math.min(1.6, (height - (this.coarse ? 36 : 12)) / this.designH, (width - 10) / 356);
     this.uiW = Math.min((width - 10) / this.uiScale, 860);
@@ -99,8 +93,12 @@ export class GameScene extends Phaser.Scene {
     if (!this.root) return;
     this.validateSelection();
     this.root.removeAll(true);
+    this.info = [];
+    this.infoIndex = -1;
+    this.pinned = null;
     this.buildBase();
     this.deal = false;
+    initTip(this, this.root, this.uiW, this.designH);
     if (this.modal) {
       const layer = this.add.container();
       this.root.add(layer);
@@ -112,9 +110,12 @@ export class GameScene extends Phaser.Scene {
           burst(this, layer, this.uiW / 2, 150, this.run.result === 'defeat' ? COLORS.red : COLORS.gold, 50);
         }
       }
+    } else if (this.pinned) {
+      const { content, rect, actions } = this.pinned;
+      this.tip.show(content, rect, { pinned: true, actions, maxWidth: 286 });
     }
     this.lastModal = this.modal;
-    if (this.toast && !this.modal) this.buildToast();
+    if (this.toast && !this.modal && !this.selected) this.buildToast();
   }
 
   validateSelection() {
@@ -126,529 +127,200 @@ export class GameScene extends Phaser.Scene {
     if (sel.type === 'edict' && !p.edictOffer) this.selected = null;
   }
 
+  clearSelection() {
+    if (this.modal) return;
+    this.tip.hide();
+    if (this.selected) {
+      this.selected = null;
+      this.render();
+    }
+  }
+
   buildBase() {
-    const gap = 6;
-    let y = 8;
-    const x = 8;
-    const w = this.uiW - 16;
-    const section = (h) => {
-      const rect = { x, y, w, h };
-      y += h + gap;
-      return rect;
-    };
-    const header = section(48);
-    const rivals = section(38);
-    const turning = section(24);
-    const rival = section(76);
-    const board = section(124);
-    const detail = section(68);
-    const shop = section(174);
-    const actions = section(50);
-
-    this.drawHeader(header);
-    this.drawRivals(rivals);
-    this.drawTurning(turning);
-    this.drawRivalPanel(rival);
-    this.drawBoard(board);
-    this.drawDetail(detail);
-    this.drawShop(shop);
-    this.drawActions(actions);
-  }
-
-  drawHeader(rect) {
-    const p = this.run.player;
-    const leader = leaderById(p.leaderId);
-    const primary = CALLINGS[leader.callings[0]] || CALLINGS.sage;
-    panel(this, this.root, rect.x, rect.y, rect.w, rect.h, {
-      fill: COLORS.panel, stroke: 0x33445f, radius: 12, shadow: true, shadowAlpha: 0.22
-    });
-
-    panel(this, this.root, rect.x + 9, rect.y + 6, 36, 36, {
-      fill: COLORS.panelDark, stroke: primary.color, radius: 9
-    });
-    if (this.textures.exists(`portrait-${leader.id}`)) {
-      const img = this.add.image(rect.x + 27, rect.y + 24, `portrait-${leader.id}`).setDisplaySize(33, 33);
-      this.root.add(img);
-    }
-
-    text(this, this.root, rect.x + 52, rect.y + 7, shortLeaderName(leader.id), {
-      fontFamily: FONT_DISPLAY, fontSize: '12px', fontStyle: '700', color: cssColor(COLORS.ink)
-    });
-    text(this, this.root, rect.x + 52, rect.y + 23, leader.title, {
-      fontSize: '7.5px', fontStyle: 'italic', color: cssColor(COLORS.muted)
-    });
-    text(this, this.root, rect.x + 52, rect.y + 35, leader.callings.map((c) => CALLINGS[c]?.name).join(' · '), {
-      fontSize: '6.5px', fontStyle: '700', color: cssColor(primary.light)
-    });
-
-    const pills = [
-      { icon: 'heart', color: 0xff8a7a, value: p.stability },
-      { icon: 'coins', color: COLORS.goldLight, value: p.authority },
-      { icon: 'crown', color: 0xa9adff, value: p.era },
-      { icon: 'flag', color: 0x8ed6c8, value: this.run.round }
-    ];
-    const pillW = 46;
-    const pillGap = 4;
-    const startX = rect.x + rect.w - 4 - (pillW * 4 + pillGap * 3);
-    pills.forEach((pill, i) => {
-      const px = startX + i * (pillW + pillGap);
-      const py = rect.y + 9;
-      panel(this, this.root, px, py, pillW, 30, {
-        fill: COLORS.panelDark, stroke: 0x2e3e56, radius: 8
-      });
-      icon(this, this.root, px + 13, py + 15, pill.icon, 14, pill.color);
-      text(this, this.root, px + 24, py + 15, `${pill.value}`, {
-        fontSize: '12px', fontStyle: '700', color: cssColor(COLORS.ink), origin: { x: 0, y: 0.5 }
-      });
-    });
-  }
-
-  drawRivals(rect) {
-    panel(this, this.root, rect.x, rect.y, rect.w, rect.h, {
-      fill: COLORS.panelDark, stroke: 0x26344a, radius: 10
-    });
-    const rivals = this.run.rivals;
-    const gap = 6;
-    const chipW = (rect.w - 12 - gap * (rivals.length - 1)) / rivals.length;
-    const chipH = 32;
-    rivals.forEach((rival, index) => {
-      const cx = rect.x + 6 + index * (chipW + gap);
-      const cy = rect.y + 3;
-      const active = rival.id === this.run.rivalId && rival.alive;
-      panel(this, this.root, cx, cy, chipW, chipH, {
-        fill: rival.alive ? COLORS.panel : 0x0d131e,
-        stroke: active ? COLORS.gold : (rival.alive ? 0x33445f : 0x1e2735),
-        strokeWidth: active ? 2 : 1,
-        radius: 8
-      });
-      if (this.textures.exists(`portrait-${rival.leaderId}`)) {
-        const img = this.add.image(cx + 16, cy + 16, `portrait-${rival.leaderId}`).setDisplaySize(24, 24);
-        if (!rival.alive) img.setAlpha(0.45);
-        this.root.add(img);
-      }
-      text(this, this.root, cx + 32, cy + 4, shortLeaderName(rival.leaderId), {
-        fontSize: '8px', fontStyle: '700',
-        color: cssColor(rival.alive ? COLORS.ink : COLORS.faint)
-      });
-      text(this, this.root, cx + 32, cy + 17, rival.alive ? `${rival.stability} Stability · Era ${rival.era}` : 'Fallen', {
-        fontSize: '7px',
-        color: cssColor(rival.alive ? COLORS.muted : COLORS.faint)
-      });
-      const hit = this.add.rectangle(cx + chipW / 2, cy + chipH / 2, chipW, chipH, 0x000000, 0.001);
-      hit.setInteractive({ useHandCursor: true });
-      hit.on('pointerdown', () => this.openRival(rival.id));
-      this.root.add(hit);
-    });
-  }
-
-  drawTurning(rect) {
-    const active = this.run.activeTurningPoint;
-    const upcoming = getUpcomingTurningPoint(this.run);
-    panel(this, this.root, rect.x, rect.y, rect.w, rect.h, {
-      fill: active ? 0x2a2316 : COLORS.panelDark,
-      stroke: active ? COLORS.gold : 0x26344a,
-      radius: 8
-    });
-    let line = 'The table is quiet — no Turning Point ahead.';
-    if (active) line = `${active.name} — ${active.text}`;
-    else if (upcoming) line = `Next Turning Point: ${upcoming.name} — Round ${upcoming.rounds[0]}`;
-    text(this, this.root, rect.x + 10, rect.y + rect.h / 2, line, {
-      fontSize: '8px',
-      color: cssColor(active ? COLORS.goldLight : COLORS.muted),
-      wordWrap: rect.w - 46, lineSpacing: -1,
-      origin: { x: 0, y: 0.5 }
-    });
-    button(this, this.root, {
-      x: rect.x + rect.w - 16, y: rect.y + rect.h / 2, w: 24, h: 22,
-      iconName: 'circle-help', iconColor: COLORS.muted,
-      fill: COLORS.panelDark, stroke: 0x33445f, radius: 7,
-      onClick: () => this.openHelp()
-    });
-  }
-
-  drawRivalPanel(rect) {
-    const rival = getRival(this.run);
-    const panorama = this.add.image(rect.x + rect.w/2, rect.y + rect.h/2, fieldKey(this, this.field));
-    const sliceHeight = Math.min(254, panorama.width * rect.h / rect.w);
-    const sliceWidth = sliceHeight * rect.w / rect.h;
-    panorama.setCrop((panorama.width-sliceWidth)/2, (panorama.height-sliceHeight)/2, sliceWidth, sliceHeight);
-    panorama.setScale(rect.h / sliceHeight);
-    this.root.add(panorama);
+    const cx = this.uiW / 2;
+    const w = this.scale.gameSize.width / this.uiScale;
+    const h = this.scale.gameSize.height / this.uiScale;
+    const top = (this.designH - h) / 2;
+    // Two edge fades keep the whole battlefield continuous behind the ranks.
     const shade = this.add.graphics();
-    shade.fillGradientStyle(0x0a0b20,0x130f25,0x0a0b20,0x130f25,0.97,0.05,0.97,0.35);
-    shade.fillRect(rect.x,rect.y,rect.w,rect.h);
-    shade.lineStyle(1,COLORS.goldDark).strokeRect(rect.x,rect.y,rect.w,rect.h);
+    const navy = COLORS.bg;
+    shade.fillGradientStyle(navy, navy, navy, navy, 0.98, 0.98, 0.18, 0.18);
+    shade.fillRect(cx - w/2, top, w, 212 - top);
+    shade.fillGradientStyle(navy, navy, navy, navy, 0.18, 0.18, 0.88, 0.88);
+    shade.fillRect(cx - w/2, 212, w, 328);
+    shade.fillStyle(navy, 0.88).fillRect(cx - w/2, 540, w, h + top - 540);
     this.root.add(shade);
-    if (!rival) {
-      text(this, this.root, rect.x + rect.w / 2, rect.y + rect.h / 2, 'No rival remains.', {
-        fontSize: '10px', color: cssColor(COLORS.muted), origin: 0.5
-      });
-      return;
-    }
-    const leader = leaderById(rival.leaderId);
-    const primary = CALLINGS[leader.callings[0]] || CALLINGS.sage;
+    const outside = this.add.rectangle(cx, this.designH/2, w, h, 0, 0.001).setInteractive();
+    outside.on('pointerdown', () => this.clearSelection());
+    this.root.add(outside);
 
-    text(this, this.root, rect.x + 10, rect.y + 6, 'NEXT RIVAL', {
-      fontSize: '7px', fontStyle: '700', color: cssColor(COLORS.gold)
-    });
-    text(this, this.root, rect.x + 10, rect.y + 17, rival.name, {
-      fontFamily: FONT_DISPLAY, fontSize: '9.5px', fontStyle: '700', color: cssColor(COLORS.ink)
-    });
-    text(this, this.root, rect.x + 10, rect.y + 31, `Stability ${rival.stability} · Era ${rival.era}`, {
-      fontSize: '8px', color: cssColor(primary.light)
-    });
-    text(this, this.root, rect.x + 10, rect.y + 45, 'Tap to inspect their court', {
-      fontSize: '7px', color: cssColor(COLORS.faint)
-    });
+    drawStatus(this);
+    this.drawEnemy();
+    this.drawRank(true);
+    this.drawRank(false);
+    this.drawArchive();
+    drawActions(this);
+  }
 
-    const miniW = 26;
-    const miniH = 36;
-    const gap = 3;
-    const n = rival.board.length;
-    const total = n * miniW + Math.max(0, n - 1) * gap;
-    let cardX = rect.x + rect.w - 8 - total + miniW / 2;
-    for (const figure of rival.board) {
+  drawEnemy() {
+    const rival = getRival(this.run);
+    if (!rival) return;
+    const cx = this.uiW/2;
+    const count = rival.board.length;
+    const step = Math.min(52, (this.uiW - 30)/MAX_BOARD);
+    rival.board.forEach((figure, i) => {
+      const x = cx + (i - (count - 1)/2) * step;
       drawCard(this, this.root, {
-        cx: cardX, cy: rect.y + rect.h / 2 + 8, w: miniW, h: miniH, figure, mini: true
+        cx: x, cy: 177, w: step - 7, h: 58, figure, mini: true,
+        tooltip: figureInfo(figure, 'Inspect rival court'),
+        onClick: () => this.openRival(rival.id)
       });
-      cardX += miniW + gap;
-    }
-
-    const hit = this.add.rectangle(rect.x + rect.w / 2, rect.y + rect.h / 2, rect.w, rect.h, 0x000000, 0.001);
-    hit.setInteractive({ useHandCursor: true });
-    hit.on('pointerdown', () => this.openRival(rival.id));
-    this.root.add(hit);
+    });
   }
 
-  drawBoard(rect) {
+  heading(y, title, frozen) {
+    const cx = this.uiW/2;
+    const label = text(this, this.root, cx, y, title, {
+      fontFamily: FONT_DISPLAY, fontStyle: '700', fontSize: '16px',
+      color: cssColor(frozen ? 0xaff4ff : COLORS.goldLight), origin: 0.5, strokeThickness: 3
+    });
+    const g = this.add.graphics();
+    const gap = label.width/2 + 14;
+    const len = Math.min(this.uiW/2 - gap - 18, 110);
+    const color = frozen ? 0x91e7ff : COLORS.gold;
+    for (const d of [-1, 1]) {
+      const x = cx + d*gap;
+      g.lineStyle(1, color, 0.65).lineBetween(x, y, x + d*len, y);
+      g.fillStyle(color).fillTriangle(x, y-3, x, y+3, x-d*5, y);
+    }
+    this.root.add(g);
+  }
+
+  drawRank(owned) {
     const p = this.run.player;
-    panel(this, this.root, rect.x, rect.y, rect.w, rect.h, {
-      fill: COLORS.panelDark, stroke: COLORS.goldDark, alpha: 0.79
-    });
-    shine(this, this.root, rect.x + rect.w/2, rect.y + 64, rect.w, 128, 0x7546cf, 0.24);
-    text(this, this.root, rect.x + 10, rect.y + 6, `YOUR COURT · ${p.board.length}/7`, {
-      fontSize: '7.5px', fontStyle: '700', color: cssColor(COLORS.gold)
-    });
-    text(this, this.root, rect.x + rect.w - 10, rect.y + 6, 'Tap a figure to inspect, sell, or reposition', {
-      fontSize: '7px', color: cssColor(COLORS.muted), origin: { x: 1, y: 0 }
-    });
-
-    const innerW = rect.w - 16;
-    const gap = 4;
-    const cardW = Math.min(78, (innerW - gap * 6) / 7);
-    const cardH = 86;
-    const totalW = cardW * 7 + gap * 6;
-    const startX = rect.x + (rect.w - totalW) / 2 + cardW / 2;
-    const cardY = rect.y + 22 + cardH / 2;
-
-    for (let i = 0; i < 7; i += 1) {
-      const cx = startX + i * (cardW + gap);
-      const figure = p.board[i];
-      if (figure) {
-        const isSelected = this.selected?.type === 'board' && this.selected.uid === figure.uid;
-        drawCard(this, this.root, {
-          cx, cy: cardY, w: cardW, h: cardH, figure, selected: isSelected,
-          arrive: this.arrival === figure.uid,
-          onClick: () => this.selectBoard(figure.uid)
-        });
-        if (this.arrival === figure.uid) {
-          burst(this, this.root, cx, cardY, COLORS.goldLight);
-          this.arrival = null;
+    const cards = owned ? p.board : p.shop;
+    const frozen = !owned && p.frozen;
+    const cy = owned ? 304 : 465;
+    this.heading(owned ? 229 : 380, owned ? `Your Court  ·  ${cards.length}/${MAX_BOARD}` : frozen ? 'Recruits  ·  Frozen' : 'Recruits', frozen);
+    const gap = this.uiW < 500 ? 5 : 12;
+    const count = owned ? Math.max(3, cards.length) : cards.length;
+    const w = Math.min(owned ? 86 : 100, (this.uiW - 22 + gap)/count - gap);
+    const h = owned ? 108 : 126;
+    const cx = this.uiW / 2;
+    if (frozen) shine(this, this.root, cx, cy, (w+gap)*count+40, h+32, 0x61dbff, 0.48);
+    if (owned && !cards.length) {
+      for (const dx of [-1, 0, 1]) {
+        icon(this, this.root, cx + dx*(w+gap), cy, 'crown', dx ? 18 : 26, COLORS.goldLight).setAlpha(dx ? 0.3 : 0.62);
+      }
+      this.infoTarget(cx, cy, (w+gap)*3, h, {
+        title: 'Your court is empty', body: 'Choose a recruit below, then use the cart to add them to your court.',
+        note: `Recruit for ${figureCost(this.run)} Authority`
+      });
+    }
+    cards.forEach((figure, i) => {
+      const x = cx + (i - (cards.length - 1)/2) * (w+gap);
+      if (!figure) {
+        icon(this, this.root, x, cy, 'check', 20, COLORS.muted).setAlpha(0.45);
+        return;
+      }
+      const selected = owned ? this.selected?.uid === figure.uid : this.selected?.index === i;
+      const y = cy - (selected ? 5 : 0);
+      const details = owned ? this.boardInfo(figure, i, selected) : this.offerInfo(figure, i, selected);
+      if (selected) this.pinned = { ...details, rect: {x, y: y-h/2, h} };
+      drawCard(this, this.root, {
+        cx: x, cy: y, w, h, figure, selected, tooltip: details.content,
+        arrive: owned && this.arrival === figure.uid,
+        deal: !owned && this.deal && !this.modal, delay: i*46,
+        onClick: () => {
+          if (selected) this.clearSelection();
+          else if (owned) this.selectBoard(figure.uid);
+          else this.selectShop(i);
         }
-      } else {
-        panel(this, this.root, cx - cardW / 2, cardY - cardH / 2, cardW, cardH, {
-          fill: 0x08091e, stroke: 0x514565, radius: 5, alpha: 0.58
-        });
-        icon(this, this.root, cx, cardY, 'crown', 18, 0x584966);
+      });
+      if (owned && this.arrival === figure.uid) {
+        burst(this, this.root, x, y, COLORS.goldLight);
+        this.arrival = null;
       }
-    }
+    });
   }
 
-  drawDetail(rect) {
-    const p = this.run.player;
-    panel(this, this.root, rect.x, rect.y, rect.w, rect.h, {
-      fill: COLORS.panelDark, stroke: 0x2a364a, radius: 10
-    });
-    const sel = this.selected;
-
-    if (!sel) {
-      text(this, this.root, rect.x + 12, rect.y + 9, this.coarse ? 'Select an offer below, then tap the cart to recruit.' : 'Select a Court offer or press Tab to inspect your figures.', {
-        fontSize: '9px', color: cssColor(COLORS.muted)
-      });
-      text(this, this.root, rect.x + 12, rect.y + 27, this.coarse ? 'Refresh   ·   Freeze   ·   Decree   ·   Ascend   ·   Battle' : 'Refresh (R) · Freeze (F) · Decree (D) · Ascend (A) · Battle (Space)', {
-        fontSize: '8px', color: cssColor(COLORS.faint)
-      });
-      text(this, this.root, rect.x + 12, rect.y + 42, this.coarse ? 'Recruit a figure first, then use crossed swords to end your turn.' : '1–6 select Court · E Archive · B buy/cast · S sell · ←/→ move · Esc clear', {
-        fontSize: '7.5px', color: cssColor(COLORS.faint)
-      });
-      return;
-    }
-
-    if (sel.type === 'board') {
-      const figure = p.board.find((entry) => entry.uid === sel.uid);
-      if (!figure) return;
-      const index = p.board.indexOf(figure);
-      const leftW = rect.w - 166;
-      text(this, this.root, rect.x + 10, rect.y + 6, figure.name, {
-        fontSize: '10px', fontStyle: '700', color: cssColor(COLORS.ink)
-      });
-      const renown = figure.legend ? ' · Legend' : (figure.renown > 0 ? ` · Renown ${figure.renown}/3` : '');
-      text(this, this.root, rect.x + 10, rect.y + 20, `Era ${figure.era} · ${figure.atk}/${figure.hp} · ${figure.callings.map((c) => CALLINGS[c]?.name).join(' / ')}${renown}`, {
-        fontSize: '7.5px', color: cssColor(COLORS.muted), wordWrap: leftW
-      });
-      text(this, this.root, rect.x + 10, rect.y + 34, figure.text, {
-        fontSize: '8.2px', color: cssColor(COLORS.ink), wordWrap: leftW, lineSpacing: -1
-      });
-
-      const gain = sellGain(this.run, figure);
-      const rightX = rect.x + rect.w - 150;
-      const by = rect.y + 33;
-      button(this, this.root, {
-        x: rightX + 16, y: by, w: 32, h: 30, iconName: 'chevron-left', iconColor: COLORS.ink,
-        fill: COLORS.panelLight, stroke: 0x3a4a63, radius: 8,
-        disabled: index === 0, onClick: () => this.doMove(-1)
-      });
-      button(this, this.root, {
-        x: rightX + 70, y: by, w: 68, h: 30, iconName: 'coins', iconColor: COLORS.goldLight,
-        fill: 0x2c2416, stroke: COLORS.gold, radius: 8,
-        onClick: () => this.doSellSelected()
-      });
-      text(this, this.root, rightX + 70, by + 21, `+${gain}`, {
-        fontSize: '7px', fontStyle: '700', color: cssColor(COLORS.goldLight), origin: 0.5
-      });
-      button(this, this.root, {
-        x: rightX + 124, y: by, w: 32, h: 30, iconName: 'chevron-right', iconColor: COLORS.ink,
-        fill: COLORS.panelLight, stroke: 0x3a4a63, radius: 8,
-        disabled: index === p.board.length - 1, onClick: () => this.doMove(1)
-      });
-      return;
-    }
-
-    if (sel.type === 'shop') {
-      const figure = p.shop[sel.index];
-      if (!figure) return;
-      const cost = figureCost(this.run);
-      const canBuy = p.authority >= cost && (p.board.length < MAX_BOARD || canTriple(p.board, figure.cardId));
-      const leftW = rect.w - 106;
-      let blockReason = '';
-      if (p.authority < cost) blockReason = ' · Not enough Authority';
-      else if (p.board.length >= MAX_BOARD && !canTriple(p.board, figure.cardId)) blockReason = ' · Court full';
-      text(this, this.root, rect.x + 10, rect.y + 6, figure.name, {
-        fontSize: '10px', fontStyle: '700', color: cssColor(COLORS.ink)
-      });
-      text(this, this.root, rect.x + 10, rect.y + 20, `Era ${figure.era} · ${figure.atk}/${figure.hp} · Cost ${cost} Authority${blockReason}`, {
-        fontSize: '7.8px', color: cssColor(blockReason ? COLORS.red : COLORS.muted)
-      });
-      text(this, this.root, rect.x + 10, rect.y + 34, figure.text, {
-        fontSize: '8.2px', color: cssColor(COLORS.ink), wordWrap: leftW, lineSpacing: -1
-      });
-      button(this, this.root, {
-        x: rect.x + rect.w - 48, y: rect.y + 34, w: 76, h: 34, iconName: 'shopping-cart',
-        iconColor: canBuy ? COLORS.goldLight : COLORS.faint,
-        fill: canBuy ? 0x2c2416 : COLORS.panelDark,
-        stroke: canBuy ? COLORS.gold : 0x2b3446,
-        disabled: !canBuy, onClick: () => this.doBuyFigure(sel.index)
-      });
-      return;
-    }
-
-    if (sel.type === 'edict') {
-      const edict = p.edictOffer;
-      if (!edict) return;
-      const cost = edictCost(this.run, edict);
-      const legal = canCastEdict(this.run, edict);
-      const canBuy = legal && p.authority >= cost;
-      const leftW = rect.w - 106;
-      const blockReason = !legal ? ' · No legal target' : (p.authority < cost ? ' · Not enough Authority' : '');
-      text(this, this.root, rect.x + 10, rect.y + 6, edict.name, {
-        fontSize: '10px', fontStyle: '700', color: cssColor(COLORS.ink)
-      });
-      text(this, this.root, rect.x + 10, rect.y + 20, `Archive Edict · Cost ${cost} Authority${blockReason}`, {
-        fontSize: '7.8px', color: cssColor(blockReason ? COLORS.red : COLORS.muted)
-      });
-      text(this, this.root, rect.x + 10, rect.y + 34, edict.text, {
-        fontSize: '8.2px', color: cssColor(COLORS.ink), wordWrap: leftW, lineSpacing: -1
-      });
-      button(this, this.root, {
-        x: rect.x + rect.w - 48, y: rect.y + 34, w: 76, h: 34, iconName: 'scroll-text',
-        iconColor: canBuy ? COLORS.purple : COLORS.faint,
-        fill: canBuy ? 0x23213a : COLORS.panelDark,
-        stroke: canBuy ? 0x6d72c9 : 0x2b3446,
-        disabled: !canBuy, onClick: () => this.doBuyEdict()
-      });
-    }
-  }
-
-  drawShop(rect) {
-    const p = this.run.player;
-    panel(this, this.root, rect.x, rect.y, rect.w, rect.h, {
-      fill: p.frozen ? 0x143853 : COLORS.panel, stroke: p.frozen ? 0x86e6ff : 0x846237, alpha: 0.96
-    });
-    text(this, this.root, rect.x + 10, rect.y + 6, `THE COURT · Era ${p.era}${p.frozen ? '   /   FROZEN' : ''}`, {
-      fontSize: '7.5px', fontStyle: '700', color: cssColor(COLORS.gold)
-    });
-    text(this, this.root, rect.x + rect.w - 10, rect.y + 6, `Figure cost ${figureCost(this.run)}`, {
-      fontSize: '7.5px', color: cssColor(COLORS.muted), origin: { x: 1, y: 0 }
-    });
-
-    const slots = p.shop.length;
-    const innerW = rect.w - 16;
-    const gap = 4;
-    const cardW = Math.min(88, (innerW - gap * (slots - 1)) / slots);
-    const cardH = 94;
-    const totalW = slots * cardW + gap * (slots - 1);
-    const startX = rect.x + (rect.w - totalW) / 2 + cardW / 2;
-    const cardY = rect.y + 62;
-
-    for (let i = 0; i < slots; i += 1) {
-      const cx = startX + i * (cardW + gap);
-      const figure = p.shop[i];
-      if (figure) {
-        const isSelected = this.selected?.type === 'shop' && this.selected.index === i;
-        drawCard(this, this.root, {
-          cx, cy: cardY, w: cardW, h: cardH, figure, selected: isSelected,
-          showCost: figureCost(this.run), deal: this.deal && !this.modal, delay: i * 46,
-          onClick: () => this.selectShop(i)
-        });
-      } else {
-        panel(this, this.root, cx - cardW / 2, cardY - cardH / 2, cardW, cardH, {
-          fill: 0x0e1522, stroke: 0x26344a, radius: 8, alpha: 0.7
-        });
-      }
-    }
-
-    text(this, this.root, rect.x + 10, rect.y + 120, 'ARCHIVE', {
-      fontSize: '7px', fontStyle: '700', color: cssColor(COLORS.gold)
-    });
-    const tileX = rect.x + 60;
-    const tileY = rect.y + 116;
-    const tileW = rect.w - 70;
-    const tileH = 44;
-    const selectedEdict = this.selected?.type === 'edict';
-
-    if (p.era < 2) {
-      panel(this, this.root, tileX, tileY, tileW, tileH, {
-        fill: COLORS.panelDark, stroke: 0x26344a, radius: 8
-      });
-      text(this, this.root, tileX + tileW / 2, tileY + tileH / 2, 'Unlocks at Era 2', {
-        fontSize: '8px', color: cssColor(COLORS.faint), origin: 0.5
-      });
-      return;
-    }
-
-    if (!p.edictOffer) {
-      panel(this, this.root, tileX, tileY, tileW, tileH, {
-        fill: COLORS.panelDark, stroke: 0x26344a, radius: 8
-      });
-      text(this, this.root, tileX + tileW / 2, tileY + tileH / 2, 'The Archive is empty.', {
-        fontSize: '8px', color: cssColor(COLORS.faint), origin: 0.5
-      });
-      return;
-    }
-
-    const edict = p.edictOffer;
-    const cost = edictCost(this.run, edict);
-    panel(this, this.root, tileX, tileY, tileW, tileH, {
-      fill: selectedEdict ? 0x23213a : COLORS.panelDark,
-      stroke: selectedEdict ? COLORS.goldLight : 0x6d72c9,
-      strokeWidth: selectedEdict ? 2 : 1, radius: 8
-    });
-    icon(this, this.root, tileX + 18, tileY + 22, 'scroll-text', 16, COLORS.purple);
-    text(this, this.root, tileX + 32, tileY + 5, edict.name, {
-      fontSize: '9px', fontStyle: '700', color: cssColor(COLORS.ink)
-    });
-    text(this, this.root, tileX + tileW - 8, tileY + 6, `Cost ${cost}`, {
-      fontSize: '8px', fontStyle: '700', color: cssColor(COLORS.goldLight), origin: { x: 1, y: 0 }
-    });
-    text(this, this.root, tileX + 32, tileY + 18, edict.text, {
-      fontSize: '7.3px', color: cssColor(COLORS.muted), wordWrap: tileW - 42, lineSpacing: -1
-    });
-    const hit = this.add.rectangle(tileX + tileW / 2, tileY + tileH / 2, tileW, tileH, 0x000000, 0.001);
-    hit.setInteractive({ useHandCursor: true });
-    hit.on('pointerdown', () => this.selectEdict());
-    this.root.add(hit);
-  }
-
-  drawActions(rect) {
-    const p = this.run.player;
-    panel(this, this.root, rect.x, rect.y, rect.w, rect.h, {
-      fill: COLORS.panelDark, stroke: 0x2a364a, radius: 10
-    });
-    const innerW = rect.w - 16;
-    const gap = 4;
-    const btnW = (innerW - gap * 4) / 5;
-    const btnH = 42;
-    const cy = rect.y + rect.h / 2;
-    const startX = rect.x + 8 + btnW / 2;
-
-    const rCost = refreshCost(this.run);
-    const aCost = ascendCost(this.run);
-    const decreeBlocked = p.decreeUsed || p.authority < 1 || (p.leaderId !== 'zhuge' && p.board.length === 0);
-
-    const make = (index, iconName, opts) => {
-      const cx = startX + index * (btnW + gap);
-      button(this, this.root, {
-        x: cx, y: cy, w: btnW, h: btnH, iconName,
-        iconColor: opts.iconColor, fill: opts.fill, stroke: opts.stroke,
-        disabled: !!opts.disabled, selected: !!opts.selected,
-        onClick: opts.onClick
-      });
-      if (opts.badge != null) {
-        const bx = cx + btnW / 2 - 9;
-        const by = cy - btnH / 2 + 9;
-        const badge = this.add.circle(bx, by, 8, 0x0d1420, 1);
-        badge.setStrokeStyle(1, opts.badgeColor ?? COLORS.gold, 1);
-        this.root.add(badge);
-        text(this, this.root, bx, by, `${opts.badge}`, {
-          fontSize: '8px', fontStyle: '700',
-          color: cssColor(opts.disabled ? COLORS.faint : (opts.badgeColor ?? COLORS.goldLight)),
-          origin: 0.5
-        });
-      }
+  boardInfo(figure, index, selected) {
+    const gain = (figure.legend ? 3 : 1) + (this.run.activeTurningPoint?.id === 'revolution' ? 1 : 0);
+    const hint = this.coarse ? 'Move with arrows   ·' : '← / → Move   ·   S';
+    return {
+      content: figureInfo(figure, selected ? `${hint}  Sell for +${gain} Authority` : 'Select to move or sell'),
+      actions: [
+        { iconName: 'chevron-left', disabled: index === 0, onClick: () => this.doMove(-1) },
+        { iconName: 'coins', onClick: () => this.doSellSelected() },
+        { iconName: 'chevron-right', disabled: index === this.run.player.board.length-1, onClick: () => this.doMove(1) }
+      ]
     };
+  }
 
-    make(0, 'rotate-ccw', {
-      iconColor: rCost === 0 ? 0x8ed6c8 : 0x8fc1ff,
-      fill: COLORS.panelLight, stroke: COLORS.blue,
-      disabled: rCost > 0 && p.authority < rCost,
-      badge: rCost, badgeColor: rCost === 0 ? 0x8ed6c8 : COLORS.gold,
-      onClick: () => this.doRefresh()
+  offerInfo(item, index, selected = this.selected?.type === 'edict') {
+    const edict = index == null;
+    const p = this.run.player;
+    const cost = edict ? edictCost(this.run, item) : figureCost(this.run);
+    let reason = '';
+    if (edict && !canCastEdict(this.run, item)) reason = 'No legal target';
+    else if (p.authority < cost) reason = 'Not enough Authority';
+    else if (!edict && p.board.length >= MAX_BOARD && !canTriple(p.board, item.cardId)) reason = 'Court full';
+    const action = edict ? 'Cast' : 'Recruit';
+    const shortcut = selected ? 'B' : edict ? 'E → B' : `${index + 1} → B`;
+    const note = `${action} for ${cost} Authority${reason ? ` · ${reason}` : this.coarse ? '' : `  [${shortcut}]`}`;
+    const content = edict ? { title: item.name, meta: 'Archive Edict', body: item.text, note } : figureInfo(item, note);
+    if (reason) content.noteColor = 0xff9f92;
+    return {
+      content,
+      actions: [{ iconName: edict ? 'scroll-text' : 'shopping-cart', disabled: !!reason,
+        onClick: () => edict ? this.doBuyEdict() : this.doBuyFigure(index) }]
+    };
+  }
+
+  drawArchive() {
+    const p = this.run.player;
+    const cx = this.uiW/2, y = 553;
+    const edict = p.edictOffer;
+    const selected = this.selected?.type === 'edict';
+    const label = text(this, this.root, cx + 11, y, edict ? edict.name : 'Archive', {
+      origin: 0.5, fontSize: '13px', fontFamily: FONT_DISPLAY, fontStyle: '700',
+      color: cssColor(selected ? COLORS.goldLight : edict ? 0xd5c1ff : COLORS.muted)
     });
-    make(1, 'snowflake', {
-      iconColor: 0x8ed6c8, fill: p.frozen ? 0x1e3a4a : COLORS.panelLight,
-      stroke: p.frozen ? 0x8ed6c8 : COLORS.blue, selected: p.frozen,
-      onClick: () => this.doFreeze()
-    });
-    make(2, 'scroll-text', {
-      iconColor: COLORS.goldLight, fill: COLORS.panelLight, stroke: COLORS.gold,
-      disabled: decreeBlocked, badge: 1,
-      onClick: () => this.doDecree()
-    });
-    make(3, 'crown', {
-      iconColor: aCost == null ? COLORS.faint : 0xa9adff,
-      fill: COLORS.panelLight, stroke: COLORS.purple,
-      disabled: aCost == null || p.authority < aCost,
-      badge: aCost, badgeColor: 0xa9adff,
-      onClick: () => this.doAscend()
-    });
-    make(4, 'swords', {
-      iconColor: COLORS.goldLight, fill: 0x3a2f18, stroke: COLORS.gold,
-      disabled: p.board.length === 0 || this.run.over,
-      onClick: () => this.doToBattle()
-    });
+    icon(this, this.root, cx - label.width/2 - 7, y, p.era < 2 ? 'lock' : 'book-open', 16,
+      selected ? COLORS.goldLight : edict ? 0xc3acff : COLORS.muted);
+    const w = Math.max(label.width+48, 124);
+    if (!edict) {
+      this.infoTarget(cx, y, w, 40, { title: 'Archive', body: p.era < 2 ? 'Unlocks at Era 2.' : 'No Edict available this round.' });
+      return;
+    }
+    const details = this.offerInfo(edict);
+    const rect = {x: cx, y: y-20, h: 40};
+    if (selected) this.pinned = { ...details, rect };
+    const hit = this.add.rectangle(cx,y,w,40,0,0.001).setInteractive({useHandCursor:true});
+    this.root.add(hit);
+    attachTip(this,hit,details.content,rect,{select:true, action:()=>selected ? this.clearSelection() : this.selectEdict()});
+  }
+
+  infoTarget(x, y, w, h, content, action = null) {
+    const rect = { x, y: y - h/2, h };
+    const side = y < 150 ? 'below' : 'above';
+    this.info.push({ content, rect, side });
+    const hit = this.add.rectangle(x, y, w, h, 0, 0.001).setInteractive({ useHandCursor: true });
+    this.root.add(hit);
+    attachTip(this, hit, content, rect, { side, action });
   }
 
   buildToast() {
-    const w = Math.min(this.uiW - 40, 430);
+    const w = Math.min(this.uiW - 40, 380);
     const h = 32;
     const x = (this.uiW - w) / 2;
-    const y = this.designH - 84;
+    const y = 122;
     panel(this, this.root, x, y, w, h, {
       fill: 0x2a2316, stroke: COLORS.gold, strokeWidth: 1, radius: 10,
       shadow: true, shadowAlpha: 0.35
     });
     text(this, this.root, this.uiW / 2, y + h / 2, this.toast, {
-      fontSize: '9px', color: cssColor(COLORS.goldLight), origin: 0.5, align: 'center'
+      fontSize: '11px', color: cssColor(COLORS.goldLight), origin: 0.5, align: 'center', wordWrap: w-16
     });
   }
 
@@ -773,7 +445,7 @@ export class GameScene extends Phaser.Scene {
 
   choosePlan(planId) {
     if (this.modal?.type !== 'battlePlan') return;
-    const report = resolveRound(this.run, this.modal.setup, planId);
+    const report = resolveRound(this.run, this.combatSetup, planId);
     this.combatSetup = null;
     this.selected = null;
     this.modal = { type: 'march' };
@@ -871,13 +543,20 @@ export class GameScene extends Phaser.Scene {
       } else if (this.modal.type === 'report') {
         if (key === 'Enter' || key === ' ') this.reportContinue();
       } else if (this.modal.type === 'gameOver') {
-        if (key === 'Enter' || key === ' ') this.gameOverRestart();
+        if (key === 'Enter' || key === ' ' || key === 'r' || key === 'R') this.gameOverRestart();
       } else if (this.modal.type === 'rival' || this.modal.type === 'help') {
         if (key === 'Escape' || key === 'Esc' || key === 'Enter' || key === ' ') this.closeModal();
       }
       return;
     }
 
+    if (key === 'i' || key === 'I') {
+      this.clearSelection();
+      this.infoIndex = (this.infoIndex + 1) % this.info.length;
+      const { content, rect, side } = this.info[this.infoIndex];
+      this.tip.show(content, rect, { side });
+      return;
+    }
     if (key === 'Tab') {
       event.preventDefault();
       const board = this.run.player.board;
@@ -899,31 +578,20 @@ export class GameScene extends Phaser.Scene {
     else if (key === 'ArrowRight') this.doMove(1);
     else if (key === 'e' || key === 'E') this.selectEdict();
     else if (key === '?' || key === 'h' || key === 'H') this.openHelp();
-    else if (key === 'Escape' || key === 'Esc') {
-      if (this.selected) {
-        this.selected = null;
-        this.render();
-      }
-    } else if (['1', '2', '3', '4', '5', '6'].includes(key)) {
+    else if (key === 'Escape' || key === 'Esc') this.clearSelection();
+    else if (['1', '2', '3', '4', '5', '6'].includes(key)) {
       this.selectShop(Number(key) - 1);
     }
   }
 }
 
-function shortLeaderName(leaderId) {
-  const names = {
-    napoleon: 'Napoleon',
-    zhuge: 'Zhuge Liang',
-    netanyahu: 'Netanyahu',
-    cleopatra: 'Cleopatra VII',
-    lincoln: 'Lincoln',
-    joan: 'Joan of Arc'
+function figureInfo(figure, note) {
+  const calls = figure.callings.map(c => CALLINGS[c].name).join(' / ');
+  const rank = figure.legend ? ' · Legend' : figure.renown ? ` · Renown ${figure.renown}/3` : '';
+  return {
+    title: figure.name,
+    meta: `Era ${figure.era} · ${calls}${rank}\n${figure.atk} Attack · ${figure.hp} Health`,
+    metaColor: CALLINGS[figure.callings[0]].light,
+    body: figure.text, note
   };
-  return names[leaderId] || leaderId;
-}
-
-function sellGain(game, figure) {
-  let gain = figure.legend ? 3 : 1;
-  if (game.activeTurningPoint?.id === 'revolution') gain += 1;
-  return gain;
 }
