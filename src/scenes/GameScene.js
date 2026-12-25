@@ -13,7 +13,7 @@ import {
   panel, text, icon, drawCard, initTip, attachTip, COLORS, FONT_DISPLAY, cssColor
 } from '../ui/widgets.js';
 import { heirs } from '../game/dynasty.js';
-import { saveDynasty, clearDynasty } from '../game/save.js';
+import { saveDynasty, clearDynasty, cloud, syncMessage } from '../game/save.js';
 import { renderModal } from '../ui/modals.js';
 import { drawStatus, drawActions } from '../ui/courtHud.js';
 import { backdrop } from '../sprites/landscape.js';
@@ -30,6 +30,7 @@ export class GameScene extends Phaser.Scene {
     this.run = data?.run ?? createGame(this.leaderId, { endless: data?.endless });
     this.resuming = !!data?.resuming;
     this.saveFailed = !!data?.saveFailed;
+    this.savingExit = false;
     this.selected = data?.selected ?? null;
     this.modal = data?.report ? { type: 'report', report: data.report } : null;
     if (this.resuming && this.run.pendingDiscovers.length) this.modal = { type: 'discover' };
@@ -70,6 +71,14 @@ export class GameScene extends Phaser.Scene {
       if (this.toastTimer) this.toastTimer.remove();
     });
 
+    if (this.run.dynasty && cloud) {
+      const update = () => {
+        this.saveFailed = cloud.status === 'error';
+        if (this.modal?.type === 'dynasty' && this.syncLabel?.active) this.syncLabel.setText(syncMessage());
+      };
+      window.addEventListener('dynasty-sync', update);
+      this.events.once('shutdown', () => window.removeEventListener('dynasty-sync', update));
+    }
     if (!this.modal) this.checkpoint();
     this.layout();
     if (!this.modal) chapter(this, this.root, this.uiW/2, 300, this.uiW, `ROUND ${this.run.round}`,
@@ -495,7 +504,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   closeModal() {
-    if (!this.modal) return;
+    if (!this.modal || this.savingExit) return;
     if (!['rival', 'help', 'zhuge', 'chronicle', 'dynasty'].includes(this.modal.type)) return;
     this.modal = this.run.over ? { type: 'gameOver' } : null;
     this.render();
@@ -563,10 +572,16 @@ export class GameScene extends Phaser.Scene {
     this.render();
   }
 
-  saveAndQuit() {
-    if (this.modal?.type !== 'dynasty') return;
+  async saveAndQuit() {
+    if (this.modal?.type !== 'dynasty' || this.savingExit) return;
     this.checkpoint();
-    if (this.saveFailed) return this.render();
+    if (cloud) {
+      this.savingExit = true;
+      this.render();
+      const ok = await cloud.sync({ refresh: true });
+      this.savingExit = false;
+      if (!ok) return this.render();
+    } else if (this.saveFailed) return this.render();
     this.scene.start('Menu');
   }
 
@@ -625,6 +640,7 @@ export class GameScene extends Phaser.Scene {
   // ── Keyboard ──────────────────────────────────────────────────────────────
 
   onKey(event) {
+    if (cloud && document.querySelector('dialog[open]')) return;
     if ([' ', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
       event.preventDefault?.();
     }

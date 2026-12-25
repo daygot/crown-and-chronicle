@@ -1,0 +1,10 @@
+{
+  "name": "crown-and-chronicle",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/bundle.mjs",
+    "validate": "node scripts/validate-artifact.mjs",
+    "dev": "node scripts/dev.mjs"
+  }
+}

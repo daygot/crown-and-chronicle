@@ -4,6 +4,7 @@ import { CALLINGS, leaderById } from '../data/cards.js';
 import { fieldKey } from '../sprites/landscape.js';
 import { FIELDS } from '../sprites/palette.js';
 import { LEGACIES, heirs, rivalStrength } from '../game/dynasty.js';
+import { cloud, syncMessage } from '../game/save.js';
 import { shine } from './effects.js';
 import {
   panel, text, icon, button, drawCard, COLORS, FONT_DISPLAY, cssColor
@@ -478,10 +479,12 @@ function renderDynasty(scene, root, uiW, designH) {
     text(scene, root, mx + 56, y + 19, item.text, { fontSize: '11px', color: cssColor(COLORS.muted) });
     text(scene, root, mx + mw - 24, y, `×${rank}`, { fontSize: '12px', color: cssColor(color), origin: { x: 1, y: 0 } });
   });
-  text(scene, root, cx, my + 423, scene.saveFailed ? 'Save unavailable. Keep this page open.' : 'Autosaved in this browser.', {
+  const status = !cloud && scene.saveFailed ? 'Save unavailable. Keep this page open.' : syncMessage();
+  scene.syncLabel = text(scene, root, cx, my + 423, status, {
     fontSize: '11px', origin: 0.5, color: cssColor(scene.saveFailed ? COLORS.red : COLORS.muted)
   });
-  button(scene, root, { x: cx, y: my + 473, w: 188, h: 44, label: scene.coarse ? 'Save & Quit' : 'Save & Quit   [S]',
+  button(scene, root, { x: cx, y: my + 473, w: 188, h: 44, disabled: scene.savingExit,
+    label: scene.savingExit ? 'Syncing…' : scene.coarse ? 'Save & Quit' : 'Save & Quit   [S]',
     stroke: COLORS.gold, onClick: () => scene.saveAndQuit() });
 }
 

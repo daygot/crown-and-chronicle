@@ -5,7 +5,7 @@ import { backdrop } from '../sprites/landscape.js';
 import { house } from '../sprites/heraldry.js';
 import { text, icon, button, panel, COLORS, FONT_DISPLAY, cssColor } from '../ui/widgets.js';
 import { burst, shine, rule } from '../ui/effects.js';
-import { loadDynasty } from '../game/save.js';
+import { loadDynasty, cloud, syncMessage } from '../game/save.js';
 import { haptic } from '../haptics.js';
 
 export class MenuScene extends Phaser.Scene {
@@ -20,6 +20,7 @@ export class MenuScene extends Phaser.Scene {
     this.starting = false;
     this.endless = false;
     this.saved = loadDynasty();
+    this.checking = false;
     this.replacing = null;
     this.reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.coarse = window.matchMedia('(any-pointer: coarse)').matches;
@@ -27,12 +28,40 @@ export class MenuScene extends Phaser.Scene {
     this.root = this.add.container();
     this.bg = null;
     this.layout();
+    if (cloud) {
+      const refresh = () => {
+        if (!document.hidden && !this.starting && this.replacing == null) this.refreshSlot();
+      };
+      document.addEventListener('visibilitychange', refresh);
+      window.addEventListener('online', refresh);
+      this.events.once('shutdown', () => {
+        document.removeEventListener('visibilitychange', refresh);
+        window.removeEventListener('online', refresh);
+      });
+      refresh();
+    }
     this.input.keyboard.on('keydown', this.onKey, this);
     this.scale.on('resize', this.layout, this);
     this.events.once('shutdown', () => {
       this.input.keyboard.off('keydown', this.onKey, this);
       this.scale.off('resize', this.layout, this);
     });
+  }
+
+  async refreshSlot() {
+    if (this.checking) return;
+    this.checking = true;
+    if (this.syncLabel?.active) this.syncLabel.setText('Checking cloud save…');
+    if (cloud.busy) await cloud.busy;
+    await cloud.sync({ atMenu: true, refresh: true });
+    this.checking = false;
+    this.checkedAt = Date.now();
+    if (this.starting || !this.sys.isActive()) return;
+    const saved = loadDynasty();
+    const changed = JSON.stringify(saved) !== JSON.stringify(this.saved);
+    this.saved = saved;
+    if (changed) this.layout();
+    else this.syncLabel?.setText(syncMessage());
   }
 
   layout() {
@@ -43,7 +72,8 @@ export class MenuScene extends Phaser.Scene {
     const root = this.root;
     root.removeAll(true);
     const wide = width / height >= 1.04 || width >= 810;
-    const h = (wide ? 770 : 828) + (this.saved ? 52 : 0);
+    const footer = cloud ? 25 : 0;
+    const h = (wide ? 770 : 828) + (this.saved ? 52 : 0) + footer;
     const scale = Math.max(0.01, Math.min((height - 14) / h, (width - 20) / (wide ? 874 : 345), 1.65));
     const w = Math.min((width - 20) / scale, wide ? 1000 : 490);
     const cx = w / 2;
@@ -110,9 +140,14 @@ export class MenuScene extends Phaser.Scene {
       const { player, dynasty, round } = this.saved.run;
       const leader = LEADERS.find(l => l.id === player.leaderId);
       button(this, root, {
-        x: cx, y: h - 70, w: 330, h: 42, iconName: 'play', stroke: COLORS.gold,
+        x: cx, y: h - 70 - footer, w: 330, h: 42, iconName: 'play', stroke: COLORS.gold,
         label: `Resume · ${leader.name} · Ch. ${dynasty.chapter}, R. ${round}`,
         onClick: () => this.resume()
+      });
+    }
+    if (cloud) {
+      this.syncLabel = text(this, root, cx, h - 43, this.checking ? 'Checking cloud save…' : syncMessage(), {
+        fontSize: '13px', color: cssColor(COLORS.goldLight), origin: 0.5, strokeThickness: 3
       });
     }
     const hint = this.coarse ? 'Tap a leader to begin' : '1–3  Choose leader    ·    E  Switch mode' + (this.saved ? '    ·    R  Resume' : '');
@@ -141,8 +176,10 @@ export class MenuScene extends Phaser.Scene {
     this.layout();
   }
 
-  resume() {
-    if (this.starting || this.replacing != null || !this.saved) return;
+  async resume() {
+    if (this.starting || this.replacing != null || !this.saved || this.checking) return;
+    if (cloud && Date.now() - this.checkedAt > 3000) await this.refreshSlot();
+    if (this.starting || !this.saved) return;
     this.starting = true;
     this.scene.start('Game', this.saved);
     this.saved = null;
@@ -213,7 +250,7 @@ export class MenuScene extends Phaser.Scene {
   }
 
   choose(i) {
-    if (this.starting || this.replacing != null) return;
+    if (this.starting || this.replacing != null || (this.endless && this.checking)) return;
     if (this.endless && this.saved) {
       this.replacing = i;
       this.layout();
@@ -239,7 +276,7 @@ export class MenuScene extends Phaser.Scene {
   }
 
   onKey(event) {
-    if (this.starting || event.repeat) return;
+    if (this.starting || event.repeat || (cloud && document.querySelector('dialog[open]'))) return;
     if (this.replacing != null) {
       if (event.key === 'Escape') this.cancelReplace();
       if (event.key === 'Enter') this.startLeader(this.replacing);

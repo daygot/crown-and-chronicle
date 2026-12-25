@@ -45,3 +45,34 @@ body {
 #stage canvas {
   display: block;
 }
+
+.save-choice {
+  margin: auto;
+  width: min(92vw, 27rem);
+  max-height: 92dvh;
+  overflow-y: auto;
+  background: #171a38;
+  color: #fff6e4;
+  border: 2px solid #daac66;
+  border-radius: 12px;
+  padding: 1.35rem;
+  font: 1rem/1.45 system-ui, sans-serif;
+  touch-action: pan-y;
+}
+.save-choice::backdrop { background: #030318d9; }
+.save-choice h2 { font: bold 1.6rem Georgia, serif; color: #ffe3a0; outline: none; }
+.save-choice p { margin: .8rem 0 1.2rem; }
+.save-choice button {
+  padding: .85rem;
+  width: 100%;
+  border: 1px solid #827aa1;
+  border-radius: .45rem;
+  margin-top: .6rem;
+  cursor: pointer;
+  background: #0c0e24;
+  color: #ffe3a0;
+  font: 600 1rem system-ui, sans-serif;
+  text-align: left;
+}
+.save-choice button:focus-visible, .save-choice button:hover { border-color: #ffc05c; background: #352947; }
+.save-choice span { white-space: pre-line; display: block; font: .88rem/1.5 system-ui, sans-serif; color: #deddf1; margin-top: .25rem; }

@@ -4,7 +4,7 @@ A single-player auto-battler of leaders, legends, and long games. Build a Court,
 
 ## Run
 
-Open the game preview or run `python3 -m http.server 8000` from the repository root and visit [localhost:8000](http://localhost:8000). The game runs entirely in the browser with Phaser 4. No build step is required.
+Open the game preview or run `python3 -m http.server 8000` from the repository root and visit [localhost:8000](http://localhost:8000). This static version runs entirely in the browser with Phaser 4 and stores saves locally. No build step is required.
 
 Choose **Classic** for a single contest against three rivals or **Endless** for an ongoing dynasty. Then choose your leader.
 
@@ -28,9 +28,17 @@ Each time you defeat all three rivals, you can retire undefeated or begin anothe
 
 ### Saving a dynasty
 
-Endless autosaves locally in one slot in the current browser. Tap your leader to inspect Legacies or **Save & Quit**. Choose **Resume** on the title screen. Reloading during combat returns to the resolved report. Reloading during succession returns to that report with the same three Legacy offers.
+The hosted game autosaves one Endless dynasty per signed-in player. On the device where you started, choose **Use this device’s save** if asked to import an earlier run. Tap your leader and choose **Save & Quit**. Once you see **Cloud synced**, sign in with the same account on your other device and choose **Resume**. Classic leaves the dynasty alone.
 
-Classic leaves the save alone. Confirming a replacement, retiring or acknowledging a defeat ends the saved run. If storage is unavailable, the Court displays **UNSAVED** and Save & Quit keeps you in the game.
+Your Court, offers, pending choices, Legacies and recent Chronicle travel together. Reloading during combat returns to the resolved report. Reloading during succession returns to that report with the same three Legacy offers. Confirming a replacement, retiring or acknowledging a defeat ends the saved run.
+
+If the connection drops, keep playing on the original device while browser storage is available. Reconnect and check for **Cloud synced** before switching devices. Save & Quit waits for cloud confirmation. If two devices made conflicting changes, compare the two summaries and choose which save to keep. The game cannot merge them.
+
+### Hosting and development
+
+Use Node 22.7+ to run `npm run build` followed by `npm run validate`. The worker in `dist/server/index.js` serves the game and handles `/api/dynasty`. It requires a private authenticated site that supplies the trusted `oai-authenticated-user-id` header and an R2 binding named `BUCKET`. Only use a gateway that strips any client-supplied identity header and sets it from the authenticated session. Keep the worker behind that gateway.
+
+For a local demo after building, run `npm run dev`. This deliberately uses one fake player and temporary in-memory storage. Never expose the development server as a shared game.
 
 ## Core loop
 
@@ -96,4 +104,4 @@ Hover for details, or hold an action icon on touch to preview it without spendin
 
 ## Tests
 
-Run `node --test tests/*.test.mjs` with Node 22.7+ from the repository root. The tests exercise the engine, scene transitions and browser save handling without a renderer.
+Run `node --test tests/*.test.mjs` with Node 22.7+ from the repository root. The tests exercise the engine, scene transitions and browser save handling, including simulated cross-device handoffs and conflicting writes against an in-memory bucket.
