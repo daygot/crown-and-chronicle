@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
+<defs>
+<radialGradient id="sky" cx=".5" cy=".36" r=".65"><stop stop-color="#5c3852"/><stop offset="1" stop-color="#080e24"/></radialGradient>
+<linearGradient id="gold" x2="0" y2="1"><stop stop-color="#fff5c4"/><stop offset=".38" stop-color="#ebad4e"/><stop offset=".63" stop-color="#a85c22"/><stop offset=".82" stop-color="#ffe5a0"/><stop offset="1" stop-color="#d5913c"/></linearGradient>
+</defs>
+<path d="M0 0H192V192H0Z" fill="url(#sky)"/>
+<g stroke="url(#gold)" fill="none"><circle cx="96" cy="96" r="85" stroke-width="2"/><circle cx="96" cy="96" r="80" stroke-dasharray="2 4"/><path fill="#8c1b2b" stroke-width="4" d="M43 91Q96 21 149 91L140 127H52Z"/>
+<path fill="url(#gold)" stroke="#ffda89" stroke-width="1.7" d="M30 67Q83 128 96 46Q109 128 162 67L140 125Q96 115 52 125Z M52 131Q96 121 140 131L139 142Q96 132 53 142Z"/>
+<path d="M96 79L108 101L96 123L84 101Z" stroke-width="3" fill="#b82834"/>
+<g fill="#ffe598"><circle cx="30" cy="67" r="6"/><circle cx="96" cy="46" r="7"/><circle cx="162" cy="67" r="6"/></g></g></svg>

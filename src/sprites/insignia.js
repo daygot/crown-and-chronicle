@@ -1,43 +1,58 @@
-import { GOLD } from './palette.js';
-import { renderPixelArt } from '../core/PixelRenderer.js';
+// Vector ornaments, drawn once at display-independent resolution.
+export function surface(scene, key, w, h, paint, density = 3) {
+  if (scene.textures.exists(key)) return key;
+  const canvas = document.createElement('canvas');
+  canvas.width = w * density;
+  canvas.height = h * density;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(density, density);
+  ctx.lineJoin = ctx.lineCap = 'round';
+  paint(ctx);
+  scene.textures.addCanvas(key, canvas);
+  return key;
+}
 
-// Heraldry and tiny illuminated details shared by the title and chapter art.
+export function metal(ctx, height) {
+  const gradient = ctx.createLinearGradient(0,0,0,height);
+  ['#fffce5','#f7d087','#b7712e','#fff4b4','#e3a856','#794221','#ffdb91']
+    .forEach((color,i) => gradient.addColorStop(i/6,color));
+  return gradient;
+}
+
+export function shape(ctx, d, fill, stroke, width = 1) {
+  const path = new Path2D(d);
+  if (fill) { ctx.fillStyle = fill; ctx.fill(path); }
+  if (stroke) { ctx.lineWidth = width; ctx.strokeStyle = stroke; ctx.stroke(path); }
+}
+
 export function insignia(scene) {
-  const crown = [
-    '             8',
-    '            585',
-    '     5     54745     5',
-    '    584     545     485',
-    ' 5   45     535     54   5',
-    '585  354   54345   453  585',
-    ' 54   55   54345   55   45',
-    ' 454  454 5483845 454  454',
-    '  45445445457675454454454',
-    '  34554355476667455345543',
-    '  35753334576665433357543',
-    '   464322345666543223464',
-    '   343222234565432222343',
-    '   255555555444555555542',
-    '    3222333333333332223',
-    '    5558544458544458544',
-    '    2322322222222223222'
-  ];
-  const pixel = (key, lines, palette, factor) => {
-    const width = Math.max(...lines.map(s => s.length));
-    renderPixelArt(scene, lines.map(s => Array.from(s.padEnd(width), Number)), palette, key, factor);
-  };
-  pixel('regalia', crown, GOLD, 4);
-  pixel('glint', ['   1','   1','  121','1123211','  121','   1','   1'], [null,0xaaaaff,0xfffbec,0xffffff], 2);
-  pixel('cinder', [' 1 ','131',' 1 '], [null,0xedad72,0xffefa6,0xffffff], 2);
-  if (scene.textures.exists('halo')) return;
-  const c = document.createElement('canvas');
-  c.width = c.height = 192;
-  const ctx = c.getContext('2d');
-  const light = ctx.createRadialGradient(96,96,0,96,96,96);
-  light.addColorStop(0, '#ffffff');
-  light.addColorStop(0.33, '#ffffff88');
-  light.addColorStop(1, '#ffffff00');
-  ctx.fillStyle = light;
-  ctx.fillRect(0,0,192,192);
-  scene.textures.addCanvas('halo', c);
+  surface(scene,'regalia',112,69,c => {
+    const gold = metal(c,69);
+    shape(c,'M12 22 Q26 39 32 15 Q49 48 56 6 Q63 48 80 15 Q86 39 100 22 L88 57 H24Z','#401529',gold,3);
+    shape(c,'M8 19 Q35 54 33 13 Q55 60 56 4 Q57 60 79 13 Q77 54 104 19 L90 53 Q56 46 22 53Z',gold,'#7c4520',1.5);
+    shape(c,'M21 52 Q56 45 91 52 L89 63 Q56 57 23 63Z',gold,'#ffe0a0',1.3);
+    for (const [x,y,r] of [[8,18,3],[33,13,3.5],[56,6,4],[79,13,3.5],[104,18,3]]) {
+      c.beginPath(); c.arc(x,y,r,0,Math.PI*2); c.fillStyle = '#ffe8a8'; c.fill();
+    }
+    for (const x of [34,45,67,78]) {
+      c.beginPath(); c.arc(x,55,2.1,0,Math.PI*2); c.fillStyle = '#732726'; c.fill();
+    }
+    shape(c,'M56 34 L64 46 56 58 48 46Z','#942239','#fff1ae',2);
+    shape(c,'M56 37 L56 47 50 46Z','#ffbd8a');
+    for (const sign of [-1,1]) {
+      c.save(); c.translate(56,0); c.scale(sign,1);
+      shape(c,'M11 43 Q24 43 28 32 Q31 44 38 37','#87451c');
+      shape(c,'M9 40 Q18 40 23 28 M33 39 Q42 34 45 28 M1 15 V28',null,'#fff8c4',1.5);
+      c.restore();
+    }
+  });
+  surface(scene,'glint',18,18,c => {
+    shape(c,'M9 0 Q10 8 18 9 Q10 10 9 18 Q8 10 0 9 Q8 8 9 0','#ffffff');
+  },1);
+  for (const [key,size] of [['halo',192],['cinder',12]]) surface(scene,key,size,size,c => {
+    const m=size/2;
+    const glow=c.createRadialGradient(m,m,0,m,m,m);
+    glow.addColorStop(0,'#ffffff'); glow.addColorStop(0.24,'#ffffff99'); glow.addColorStop(1,'#ffffff00');
+    c.fillStyle=glow; c.fillRect(0,0,size,size);
+  },1);
 }

@@ -64,7 +64,11 @@ export default {
     if (!Object.hasOwn(assets, path)) return new Response('Not found', { status: 404 });
     const [type, data] = assets[path];
     let body = data;
-    if (type === 'image/png') body = Uint8Array.from(atob(data), c => c.charCodeAt(0));
+    if (type.startsWith('image/')) {
+      const bytes = atob(data);
+      body = new Uint8Array(bytes.length);
+      for (let i = 0; i < bytes.length; i++) body[i] = bytes.charCodeAt(i);
+    }
     if (path === '/index.html') {
       const meta = '<meta name="dynasty-owner" content="' + owner + '">';
       body = body.replace('<meta charset="utf-8">', '<meta charset="utf-8">' + meta);

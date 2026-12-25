@@ -7,8 +7,8 @@ export const FONT_DISPLAY = 'Georgia, "Times New Roman", serif';
 
 export const COLORS = {
   bg: 0x090b1e,
-  panel: 0x151831,
-  panelLight: 0x212342,
+  panel: 0x121934,
+  panelLight: 0x1a213f,
   panelDark: 0x0c0e24,
   ink: 0xfff6e4,
   muted: 0xc2c3de,
@@ -42,7 +42,8 @@ export function panel(scene, root, x, y, w, h, opts = {}) {
     g.strokeRoundedRect(x, y, w, h, radius);
   }
   if (h > 32 && w >= 90) {
-    g.lineStyle(1, 0xffe6b7, 0.14);
+    g.fillGradientStyle(0xffde9a,0xffde9a,0x080d24,0x080d24,.08,.08,0,0).fillRect(x+2,y+2,w-4,h*.55);
+    g.lineStyle(1, 0xffe6b7, 0.26);
     g.lineBetween(x + radius, y + 2, x + w - radius, y + 2);
     g.lineStyle(2, 0x030619, 0.55);
     g.lineBetween(x + radius, y + h - 2, x + w - radius, y + h - 2);
@@ -135,6 +136,13 @@ export function button(scene, root, opts) {
     }
   }
 
+  if (selected && w>75) {
+    g.lineStyle(1,COLORS.goldLight,.38).strokeRoundedRect(left+4,top+4,w-8,h-8,2);
+    for (const d of [-1,1]) {
+      const dx=x+d*(w/2-4);
+      g.fillStyle(COLORS.goldLight).fillTriangle(dx,y-5,dx,y+5,dx-d*5,y);
+    }
+  }
   if (labelObj && iconObj) {
     const gap = 6;
     const total = iconSize + gap + labelObj.width;
@@ -326,109 +334,56 @@ export function drawCard(scene, root, opts) {
   const cx = 0, cy = 0;
 
   const primary = CALLINGS[figure.callings?.[0]] || CALLINGS.sage;
-  const borderColor = figure.legend ? COLORS.goldLight : (selected ? COLORS.goldLight : primary.color);
-  const borderWidth = selected || figure.legend ? 2 : 1;
-
-  const g = scene.add.graphics();
-  if (!mini) {
-    g.fillStyle(0x000000, 0.22);
-    g.fillRoundedRect(cx - w / 2 + 1, cy - h / 2 + 2, w, h, 8);
-  }
-  g.fillStyle(dim ? COLORS.panelDark : 0x172132, 1);
-  g.fillRoundedRect(cx - w / 2, cy - h / 2, w, h, mini ? 5 : 8);
-  g.lineStyle(borderWidth, borderColor, 1);
-  g.strokeRoundedRect(cx - w / 2, cy - h / 2, w, h, mini ? 5 : 8);
-  const top = -h/2, left = -w/2;
-  if (!mini) {
-    g.fillGradientStyle(primary.color, primary.color, 0x172132, 0x172132, 0.68, 0.68, 0, 0);
-    g.fillRect(left+3,top+3,w-6,h*0.74);
-    g.lineStyle(1, borderColor, 0.58).strokeRect(left+3,top+3,w-6,h-6);
-    g.fillStyle(selected || figure.legend ? COLORS.goldLight : primary.light);
-    for (const d of [-1,1]) {
-      g.fillTriangle(d*(w/2-2),top+2,d*(w/2-12),top+2,d*(w/2-2),top+12);
-    }
-  }
+  const lit=selected || figure.legend;
+  const rim=lit?COLORS.goldLight:primary.light;
+  const top=-h/2, left=-w/2;
+  const g=scene.add.graphics();
   root.add(g);
-
-  const portraitKey = `portrait-${figure.cardId}`;
-  if (scene.textures.exists(portraitKey)) {
-    if (mini) {
-      const size = Math.min(w - 4, h - 12);
-      const img = scene.add.image(cx, cy - 5, portraitKey).setDisplaySize(size, size);
-      if (dim) img.setAlpha(0.5);
-      root.add(img);
-      const stat = scene.add.text(cx, cy + h / 2 - 7, `${figure.atk}/${figure.hp}`, {
-        fontFamily: FONT_BODY, fontSize: '7px', fontStyle: '700',
-        color: cssColor(COLORS.ink), backgroundColor: cssColor(0x0d1420),
-        padding: { left: 2, right: 2, top: 0, bottom: 0 }
-      }).setOrigin(0.5);
-      root.add(stat);
-    } else {
-      const size = Math.min(w - 10, h * 0.45);
-      const img = scene.add.image(cx, cy - h * 0.16, portraitKey).setDisplaySize(size, size);
-      if (dim) img.setAlpha(0.55);
-      root.add(img);
-
-      // Name.
-      const nameSize = Math.max(8, Math.min(12, w * 0.145));
-      const name = scene.add.text(cx, cy + h * 0.065, figure.name, {
-        resolution: 2,
-        fontFamily: FONT_BODY,
-        fontSize: `${nameSize}px`,
-        fontStyle: '700',
-        color: cssColor(dim ? COLORS.faint : COLORS.ink),
-        align: 'center',
-        wordWrap: { width: w - 4 },
-        lineSpacing: -1
-      }).setOrigin(0.5, 0);
-      if (name.width > w-4 || name.height > h*0.21) {
-        name.setScale(Math.min((w-4)/name.width, h*0.21/name.height));
-      }
-      root.add(name);
-
-      // Attack and health pills.
-      const pillW = Math.max(16, Math.min(24, w * 0.38));
-      const pillH = Math.max(13, Math.min(17, h * 0.18));
-      const pillY = cy + h / 2 - pillH / 2 - 4;
-      const atkX = cx - w / 2 + pillW / 2 + 3;
-      const hpX = cx + w / 2 - pillW / 2 - 3;
-
-      const pg = scene.add.graphics();
-      pg.fillStyle(COLORS.redDark, 1);
-      pg.fillRoundedRect(atkX - pillW / 2, pillY - pillH / 2, pillW, pillH, 5);
-      pg.lineStyle(1, COLORS.red, 1);
-      pg.strokeRoundedRect(atkX - pillW / 2, pillY - pillH / 2, pillW, pillH, 5);
-      pg.fillStyle(COLORS.greenDark, 1);
-      pg.fillRoundedRect(hpX - pillW / 2, pillY - pillH / 2, pillW, pillH, 5);
-      pg.lineStyle(1, COLORS.green, 1);
-      pg.strokeRoundedRect(hpX - pillW / 2, pillY - pillH / 2, pillW, pillH, 5);
-      root.add(pg);
-
-      const statSize = Math.max(8, Math.min(11, pillH * 0.72));
-      const atk = scene.add.text(atkX, pillY, `${figure.atk}`, {
-        fontFamily: FONT_BODY, fontSize: `${statSize}px`, fontStyle: '700',
-        color: cssColor(COLORS.ink)
-      }).setOrigin(0.5);
-      const hp = scene.add.text(hpX, pillY, `${figure.hp}`, {
-        fontFamily: FONT_BODY, fontSize: `${statSize}px`, fontStyle: '700',
-        color: cssColor(COLORS.ink)
-      }).setOrigin(0.5);
-      root.add(atk);
-      root.add(hp);
-    }
+  g.fillStyle(0x030617,.72).fillRoundedRect(left-2,top+2,w+4,h+3,5);
+  g.fillStyle(0x0e1429).fillRoundedRect(left,top,w,h,4);
+  if (lit) {
+    g.lineStyle(5,0xffbb50,.32).strokeRoundedRect(left,top,w,h,4);
+    g.lineStyle(2,0xffd88c).strokeRoundedRect(left,top,w,h,4);
   }
-
-  if (!mini) {
-    if (figure.legend) {
-      icon(scene, root, cx - w / 2 + 9, cy - h / 2 + 9, 'crown', 12, COLORS.goldLight);
-    } else if (figure.renown > 0) {
-      const pg = scene.add.graphics();
-      for (let i = 0; i < 3; i += 1) {
-        const filled = i < figure.renown;
-        pg.fillStyle(filled ? COLORS.goldLight : 0x3a4355, 1);
-        pg.fillCircle(cx - w / 2 + 8 + i * 5, cy - h / 2 + 9, 1.8);
-      }
-      root.add(pg);
+  const pkey='portrait-'+figure.cardId;
+  const size = Math.min(w-4,h*(mini?.78:.72));
+  const art = scene.add.image(0,top+size/2+2,pkey).setDisplaySize(size,size);
+  root.add(art.setAlpha(dim?.5:1));
+  const frameArt=scene.add.graphics();
+  root.add(frameArt);
+  if(!mini) {
+    frameArt.fillGradientStyle(0x0e1429,0x0e1429,0x0e1429,0x0e1429,0,0,1,1)
+      .fillRect(left+1,top+size*.6+2,w-2,size*.4+1);
+    frameArt.fillGradientStyle(primary.color,primary.color,0x0e1429,0x0e1429,.13,.13,0,0)
+      .fillRect(left+2,top+size+2,w-4,h-size-5);
+  }
+  frameArt.lineStyle(lit?2:1,rim,lit?1:.83).strokeRoundedRect(left,top,w,h,3);
+  if(mini){
+    text(scene,root,0,h/2-7,`${figure.atk} / ${figure.hp}`,{origin:.5,fontSize:'9px',fontStyle:'700',strokeThickness:2});
+  } else {
+    for(const dir of [-1,1]) {
+      const x=dir*(w/2-1);
+      frameArt.fillStyle(lit?COLORS.goldLight:rim).fillTriangle(x,top,x-dir*10,top,x,top+10);
+    }
+    const name=text(scene,root,0,top+Math.max(size*.89,h*.54),figure.name,{
+      fontSize:`${Math.min(13, Math.max(9.5,w*.159))}px`,fontFamily:FONT_DISPLAY,
+      fontStyle:'700',origin:{x:.5,y:0},align:'center',wordWrap:w-6,strokeThickness:1.5,lineSpacing:-1
+    });
+    name.setScale(Math.min(1,(w-6)/name.width,(h/2-22-name.y)/name.height));
+    const y=h/2-11;
+    const radius=Math.min(10,w*.205);
+    for(const [dir,fill,stroke,n] of [[-1,0x7a242f,0xff9982,figure.atk],[1,0x164737,0x91d9b8,figure.hp]]) {
+      const x=dir*(w/2-radius-2);
+      frameArt.fillStyle(fill).fillCircle(x,y,radius);
+      frameArt.lineStyle(1,stroke).strokeCircle(x,y,radius);
+      const stat=text(scene,root,x,y,String(n),{origin:.5,fontStyle:'700',fontSize:'11px',strokeThickness:1});
+      stat.setScale(Math.min(1,radius*1.7/stat.width));
+    }
+    if(w>=60) icon(scene,root,0,y,primary.icon,13,rim);
+    if(figure.legend || figure.renown) {
+      frameArt.fillStyle(0x0a0d21,.93).fillRoundedRect(left+3,top+3,20,15,4);
+      if(figure.legend) icon(scene,root,left+13,top+10.5,'crown',14,COLORS.goldLight);
+      else for(let j=0;j<3;j++) frameArt.fillStyle(j<figure.renown?COLORS.goldLight:0x606783).fillCircle(left+8+j*5,top+11,1.9);
     }
   }
 

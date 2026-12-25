@@ -2,7 +2,7 @@ import { readFileSync, readdirSync, existsSync, writeFileSync, mkdirSync, copyFi
 import { extname, join } from 'node:path';
 
 const root = existsSync('web/index.html') ? 'web' : '.';
-const types = { '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.html': 'text/html; charset=utf-8',
+const types = { '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.webp': 'image/webp', '.html': 'text/html; charset=utf-8',
   '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.md': 'text/plain; charset=utf-8' };
 const paths = ['index.html', 'manifest.webmanifest', 'game.json'];
 for (const dir of ['src', 'vendor', 'styles', 'assets']) {
@@ -16,7 +16,7 @@ for (const path of paths.sort()) {
   if (!existsSync(file) || !types[extname(path)]) continue;
   if (path === 'assets/icon.png' && existsSync(join(root, 'assets/icon-192.png'))) continue;
   const type = types[extname(path)];
-  assets['/' + path] = [type, readFileSync(file, type === 'image/png' ? 'base64' : 'utf8')];
+  assets['/' + path] = [type, readFileSync(file, type.startsWith('image/') ? 'base64' : 'utf8')];
 }
 // The host accepts a single ESM worker. Wrap our dependency-free named
 // exports in module scopes so browser and server run the same rules.

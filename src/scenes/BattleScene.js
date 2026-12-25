@@ -1,6 +1,6 @@
 import { figureById, leaderById } from '../data/cards.js';
 import { backdrop } from '../sprites/landscape.js';
-import { company } from '../sprites/companies.js';
+import { drawGuard } from '../sprites/companies.js';
 import { house } from '../sprites/heraldry.js';
 import { FIELDS } from '../sprites/palette.js';
 import { text, COLORS, cssColor, FONT_DISPLAY, icon, panel } from '../ui/widgets.js';
@@ -167,9 +167,7 @@ export class BattleScene extends Phaser.Scene {
         this.troops.add(unit);
         unit.add(this.add.ellipse(0,size*0.39,size*0.96,size*0.21,0x090719,0.7));
         shine(this,unit,0,size*0.37,size*1.29,size*0.28,sides[side],0.59);
-        const key=company(this,side,figureById(f.cardId).callings[0]);
-        const soldier=this.add.image(0,0,key).setFlipX(!!side);
-        unit.add(soldier.setScale(size/soldier.width));
+        const weapon=drawGuard(this,unit,side,figureById(f.cardId).callings[0],size);
         if (f.legend) icon(this,unit,0,-size*0.51,'crown',18,COLORS.goldLight);
         if (f.shield) unit.add(this.add.circle(0,0,size*0.53,0xffe890,0.12).setStrokeStyle(2,COLORS.goldLight));
         if (f.taunt) icon(this,unit,-size*0.35,0,'shield',16,sides[side]);
@@ -182,7 +180,7 @@ export class BattleScene extends Phaser.Scene {
           this.tweens.add({targets:unit,x,y,alpha:1,duration:160,delay:entering?i*35:0,ease:'Power2'});
           if (!entering && !old) burst(this,this.fx,x,y,sides[side],16);
         }
-        this.units.set(f.uid,{unit,side,x,y,size,stats});
+        this.units.set(f.uid,{unit,side,x,y,size,stats,weapon});
       });
     });
   }
@@ -199,6 +197,9 @@ export class BattleScene extends Phaser.Scene {
     this.line.setAlpha(1).setScale(Math.min(1,(this.w-18)/this.line.width));
     const tempo=Math.max(0.62,Math.min(1,11/replay.strikes.length));
     if (!this.reduced) {
+      const direction = a.side ? -1 : 1;
+      this.tweens.add({targets:a.weapon,angle:-38*direction,duration:145*tempo,ease:'Cubic.easeOut',
+        onComplete:()=>this.tweens.add({targets:a.weapon,angle:50*direction,duration:110*tempo,ease:'Quad.easeIn'})});
       for(const {unit,side,size} of pair) {
         this.troops.bringToTop(unit);
         this.tweens.add({targets:unit,x:this.w/2+(side?1:-1)*(this.wide?64:45),
@@ -215,6 +216,16 @@ export class BattleScene extends Phaser.Scene {
     const cx=this.w/2, y=this.duelY;
     if (!this.reduced) {
       this.cameras.main.shake(125,0.005);
+      const arc=this.add.graphics();
+      this.fx.add(arc);
+      for (let j=1;j<10;j++) {
+        arc.lineStyle(j*.72, j<7?0xffda88:0xfffbdf, .26+j*.07);
+        const theta=pair[0].side ? .25 : 2.9;
+        const start=theta+(pair[0].side?1:-1)*j*.22;
+        const end=start+(pair[0].side?1:-1)*.24;
+        arc.lineBetween(cx+82*Math.cos(start),y-88*Math.sin(start),cx+82*Math.cos(end),y-88*Math.sin(end));
+      }
+      this.tweens.add({targets:arc,alpha:0,y:17,duration:260,onComplete:()=>arc.destroy()});
       haptic('impact');
       burst(this,this.fx,cx,y,step.arrows?0xff795d:COLORS.goldLight,40);
       for(const angle of [-38,38]) {

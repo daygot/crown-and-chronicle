@@ -1,6 +1,8 @@
-# Crown & Chronicle — Prototype
+# Crown & Chronicle — The Gilded Court
 
-A single-player auto-battler of leaders, legends, and long games. Build a Court, spend Authority, Ascend through six Eras, choose a Battle Plan, and outlast three AI rivals.
+An auto-battler of leaders, legends, and long games. Build a Court, spend Authority, Ascend through six Eras, choose a Battle Plan, and outlast three AI rivals.
+
+This branch introduces illustrated leaders and recruits, three painted landscapes and animated armored companies. Select reduced motion in your device settings to limit flourishes and weather effects. The private preview has its own saves and multiplayer rooms.
 
 ## Run
 

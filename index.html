@@ -1,13 +1,24 @@
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<title>Crown &amp; Chronicle</title>
-<link rel="icon" href="assets/icon.png">
-<link rel="stylesheet" href="styles/main.css">
-
-<div id="stage"></div>
-
-<!-- Phaser is a classic script, not a module: it defines the global `Phaser`.
-     Classic scripts run before module scripts, which are deferred, so main.js
-     can rely on `Phaser` already existing without importing anything. -->
-<script src="vendor/phaser.min.js"></script>
-<script type="module" src="src/main.js"></script>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Crown &amp; Chronicle</title>
+  <meta name="theme-color" content="#090b1e">
+  <link rel="preload" as="image" href="./assets/sun.webp">
+  <meta name="description" content="Build your Court and outlast three rival dynasties in Classic, Endless or Rival Kingdoms.">
+  <meta name="apple-mobile-web-app-title" content="Crown">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/icon-180.png">
+  <link rel="icon" href="./assets/icon-192.png">
+  <link rel="manifest" href="./manifest.webmanifest" crossorigin="use-credentials">
+  <link rel="stylesheet" href="./styles/main.css">
+</head>
+<body>
+  <main id="stage" aria-label="Crown and Chronicle game"></main>
+  <div id="opening" role="status"><img src="./assets/icon-180.png" alt=""><strong>Crown &amp; Chronicle</strong>Preparing the Court…</div>
+  <noscript>Enable JavaScript to play Crown &amp; Chronicle.</noscript>
+  <script src="./vendor/phaser.min.js"></script>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

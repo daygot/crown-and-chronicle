@@ -7,5 +7,3 @@ export const FIELDS = [
   { name: 'The Ashen Rift', sky: ['#170f2b','#3c1a45','#7f2646','#ca3543','#ff7838','#ffcf62'],
     rock: ['#a23a4a','#752437','#4a1b36','#2e152c','#160e23'], land: ['#823133','#552434','#31172d','#130c1b'], light: '#ffc252', glow: 0xff682b }
 ];
-
-export const GOLD = [null, 0x351b24, 0x975026, 0xd98a36, 0xffc75e, 0xfff3ab, 0xae2738, 0xff6362, 0xffffff];

@@ -18,6 +18,11 @@ export function drawStatus(scene) {
   const compact = w < 680;
   const y = 32;
   const name = ['lincoln', 'netanyahu'].includes(leader.id) ? leader.name.split(' ').at(-1) : leader.name.split(' ')[0];
+  const trim=scene.add.graphics();
+  root.add(trim);
+  trim.lineStyle(1,COLORS.gold,.45).lineBetween(6,57,w-6,57);
+  trim.lineStyle(1,COLORS.goldLight,.85).strokeRect(9,y-21,42,42);
+  trim.lineStyle(1,COLORS.goldDark,.55).strokeRect(7,y-23,46,46);
   root.add(scene.add.image(30, y, `portrait-${p.leaderId}`).setDisplaySize(38,38));
   const title = label(scene, 60, y, compact ? name : leader.name, compact ? 14 : 18, COLORS.ink, true);
   title.setOrigin(0, 0.5).setScale(Math.min(1, (compact ? 84 : 178)/title.width));
@@ -124,6 +129,12 @@ export function drawActions(scene) {
     disc.setStrokeStyle(battle ? 2 : 1, blocked ? 0x484861 : battle ? COLORS.gold : frozen ? color : 0x817494);
     root.add(disc);
     icon(scene, root, x, y, symbol, battle ? 26 : 20, color);
+    const band=scene.add.graphics();
+    root.add(band);
+    band.lineStyle(1,battle?COLORS.goldLight:COLORS.gold,blocked?.15:.6).strokeCircle(x,y,radius+3);
+    if (battle && !blocked) {
+      for (const d of [-1,1]) band.fillStyle(COLORS.goldLight).fillTriangle(x+d*30,y-5,x+d*35,y,x+d*30,y+5);
+    }
     const meta = cost == null ? '' : cost ? `${cost} Authority` : 'Free';
     scene.infoTarget(x, y, step - 3, 58, {
       title: scene.coarse ? title : `${title}  [${key}]`, meta, body, note: blocked, noteColor: 0xffaa99

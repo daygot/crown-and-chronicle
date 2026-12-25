@@ -1,9 +1,18 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import worker from '../dist/server/index.js';
 
 for (const path of ['/', '/src/main.js', '/src/game/cloud.js', '/vendor/phaser.min.js', '/styles/main.css']) {
   const res = await worker.fetch(new Request('https://game.test' + path), {});
   assert.equal(res.status, 200, path);
+}
+// Compare the bundled images byte for byte with the artist exports.
+for (const name of ['sun.webp','fields.webp','leaders.webp','court.webp','icon-180.png','icon-192.png','icon-512.png']) {
+  const path = 'assets/' + name;
+  const res = await worker.fetch(new Request('https://game.test/' + path), {});
+  assert.equal(res.status, 200, path);
+  assert.equal(res.headers.get('content-type'), 'image/' + name.split('.').pop());
+  assert.deepEqual(Buffer.from(await res.arrayBuffer()), readFileSync(new URL('../' + path, import.meta.url)), path);
 }
 const page = await worker.fetch(new Request('https://game.test/', {
   headers: { 'oai-authenticated-user-id': 'player/one' }

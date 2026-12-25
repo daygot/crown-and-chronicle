@@ -164,9 +164,9 @@ export class GameScene extends Phaser.Scene {
     // Two edge fades keep the whole battlefield continuous behind the ranks.
     const shade = this.add.graphics();
     const navy = COLORS.bg;
-    shade.fillGradientStyle(navy, navy, navy, navy, 0.98, 0.98, 0.18, 0.18);
+    shade.fillGradientStyle(navy, navy, navy, navy, 0.91, 0.91, 0.25, 0.25);
     shade.fillRect(cx - w/2, top, w, 212 - top);
-    shade.fillGradientStyle(navy, navy, navy, navy, 0.18, 0.18, 0.88, 0.88);
+    shade.fillGradientStyle(navy, navy, navy, navy, 0.23, 0.23, 0.78, 0.78);
     shade.fillRect(cx - w/2, 212, w, 328);
     shade.fillStyle(navy, 0.88).fillRect(cx - w/2, 540, w, h + top - 540);
     this.root.add(shade);
@@ -174,6 +174,12 @@ export class GameScene extends Phaser.Scene {
     outside.on('pointerdown', () => this.clearSelection());
     this.root.add(outside);
 
+    const rail = Math.min(this.uiW, 720);
+    for (const [y,depth] of [[229, .69],[380,.56]]) {
+      const u = cx - rail/2;
+      shade.fillGradientStyle(navy,navy,navy,navy,0,depth,0,depth).fillRect(u,y-20,rail/2,40);
+      shade.fillGradientStyle(navy,navy,navy,navy,depth,0,depth,0).fillRect(cx,y-20,rail/2,40);
+    }
     drawStatus(this);
     this.drawEnemy();
     this.drawRank(true);
