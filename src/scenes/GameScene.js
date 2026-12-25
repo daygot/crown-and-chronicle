@@ -16,6 +16,10 @@ import {
   panel, text, icon, button, drawCard, COLORS, FONT_DISPLAY, cssColor
 } from '../ui/widgets.js';
 import { renderModal } from '../ui/modals.js';
+import { backdrop, fieldKey } from '../sprites/landscape.js';
+import { burst, chapter, shine } from '../ui/effects.js';
+import { ERA_NAMES } from '../data/cards.js';
+import { haptic } from '../haptics.js';
 
 export class GameScene extends Phaser.Scene {
   constructor() {
@@ -24,9 +28,9 @@ export class GameScene extends Phaser.Scene {
 
   init(data) {
     this.leaderId = data?.leaderId || 'napoleon';
-    this.run = createGame(this.leaderId);
+    this.run = data?.run ?? createGame(this.leaderId);
     this.selected = null;
-    this.modal = null;
+    this.modal = data?.report ? { type: 'report', report: data.report } : null;
     this.combatSetup = null;
     this.toast = null;
     this.toastTimer = null;
@@ -43,9 +47,13 @@ export class GameScene extends Phaser.Scene {
 
   create() {
     this.cameras.main.setBackgroundColor(COLORS.bg);
-    this.bg = this.add.graphics().setDepth(0);
-    this.bgCrown = this.add.image(0, 0, 'icon-crown').setDepth(1).setAlpha(0.03);
+    this.reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.bg = null;
+    this.field = null;
+    this.lastModal = null;
+    this.deal = true;
     this.root = this.add.container(0, 0).setDepth(5);
+    if (!this.reduced) this.cameras.main.fadeIn(325, 9, 8, 26);
 
     this.scale.on('resize', this.onResize, this);
     this.input.keyboard.on('keydown', this.onKey, this);
@@ -59,6 +67,7 @@ export class GameScene extends Phaser.Scene {
     });
 
     this.layout();
+    if (!this.modal) chapter(this, this.root, this.uiW/2, 300, this.uiW, 'ROUND 1', 'Your reign begins', 'crown');
   }
 
   onResize() {
@@ -70,40 +79,20 @@ export class GameScene extends Phaser.Scene {
     const height = this.scale.gameSize.height;
     if (!width || !height) return;
 
-    this.drawBackground(width, height);
-    this.uiW = Math.min(width - 12, 980);
-    this.uiScale = Math.min(1, (height - 10) / this.designH);
+    this.setField(true);
+    this.uiScale = Math.min(1.6, (height - (this.coarse ? 36 : 12)) / this.designH, (width - 10) / 356);
+    this.uiW = Math.min((width - 10) / this.uiScale, 860);
     this.root.setPosition((width - this.uiW * this.uiScale) / 2, (height - this.designH * this.uiScale) / 2);
     this.root.setScale(this.uiScale);
     this.render();
   }
 
-  drawBackground(width, height) {
-    const g = this.bg;
-    g.clear();
-    g.fillStyle(COLORS.bg, 1);
-    g.fillRect(0, 0, width, height);
-    g.fillStyle(0x15243b, 0.72);
-    g.fillCircle(width * 0.9, height * 0.08, Math.max(180, width * 0.42));
-    g.fillStyle(0x2b201a, 0.52);
-    g.fillCircle(width * 0.08, height * 0.94, Math.max(200, width * 0.46));
-    g.fillStyle(0x172a3e, 0.4);
-    g.fillCircle(width * 0.18, height * 0.2, Math.max(100, width * 0.2));
-
-    g.lineStyle(1, 0x2b3d59, 0.2);
-    const step = Math.max(34, Math.min(58, width / 10));
-    for (let x = -height; x < width + height; x += step) {
-      g.lineBetween(x, 0, x + height * 0.55, height);
-    }
-    for (let y = 0; y < height; y += step) {
-      g.lineBetween(0, y, width, y);
-    }
-
-    if (this.bgCrown) {
-      this.bgCrown.setPosition(width / 2, height / 2);
-      const size = Math.min(width, height) * 0.7;
-      this.bgCrown.setDisplaySize(size, size);
-    }
+  setField(force = false) {
+    const field = (this.run.round - 1) % 3;
+    if (this.field === field && !force) return;
+    this.bg?.destroy();
+    this.field = field;
+    this.bg = backdrop(this, field);
   }
 
   render() {
@@ -111,8 +100,21 @@ export class GameScene extends Phaser.Scene {
     this.validateSelection();
     this.root.removeAll(true);
     this.buildBase();
-    if (this.modal) renderModal(this, this.root, this.modal, this.uiW, this.designH);
-    if (this.toast) this.buildToast();
+    this.deal = false;
+    if (this.modal) {
+      const layer = this.add.container();
+      this.root.add(layer);
+      renderModal(this, layer, this.modal, this.uiW, this.designH);
+      if (!this.reduced && this.modal !== this.lastModal) {
+        layer.setAlpha(0).setY(18);
+        this.tweens.add({targets:layer, y:0, alpha:1, duration:220, ease:'Power2'});
+        if (this.modal.type === 'discover' || this.modal.type === 'gameOver') {
+          burst(this, layer, this.uiW / 2, 150, this.run.result === 'defeat' ? COLORS.red : COLORS.gold, 50);
+        }
+      }
+    }
+    this.lastModal = this.modal;
+    if (this.toast && !this.modal) this.buildToast();
   }
 
   validateSelection() {
@@ -266,9 +268,17 @@ export class GameScene extends Phaser.Scene {
 
   drawRivalPanel(rect) {
     const rival = getRival(this.run);
-    panel(this, this.root, rect.x, rect.y, rect.w, rect.h, {
-      fill: COLORS.panel, stroke: 0x33445f, radius: 10
-    });
+    const panorama = this.add.image(rect.x + rect.w/2, rect.y + rect.h/2, fieldKey(this, this.field));
+    const sliceHeight = Math.min(254, panorama.width * rect.h / rect.w);
+    const sliceWidth = sliceHeight * rect.w / rect.h;
+    panorama.setCrop((panorama.width-sliceWidth)/2, (panorama.height-sliceHeight)/2, sliceWidth, sliceHeight);
+    panorama.setScale(rect.h / sliceHeight);
+    this.root.add(panorama);
+    const shade = this.add.graphics();
+    shade.fillGradientStyle(0x0a0b20,0x130f25,0x0a0b20,0x130f25,0.97,0.05,0.97,0.35);
+    shade.fillRect(rect.x,rect.y,rect.w,rect.h);
+    shade.lineStyle(1,COLORS.goldDark).strokeRect(rect.x,rect.y,rect.w,rect.h);
+    this.root.add(shade);
     if (!rival) {
       text(this, this.root, rect.x + rect.w / 2, rect.y + rect.h / 2, 'No rival remains.', {
         fontSize: '10px', color: cssColor(COLORS.muted), origin: 0.5
@@ -313,8 +323,9 @@ export class GameScene extends Phaser.Scene {
   drawBoard(rect) {
     const p = this.run.player;
     panel(this, this.root, rect.x, rect.y, rect.w, rect.h, {
-      fill: COLORS.panel, stroke: 0x33445f, radius: 10
+      fill: COLORS.panelDark, stroke: COLORS.goldDark, alpha: 0.79
     });
+    shine(this, this.root, rect.x + rect.w/2, rect.y + 64, rect.w, 128, 0x7546cf, 0.24);
     text(this, this.root, rect.x + 10, rect.y + 6, `YOUR COURT · ${p.board.length}/7`, {
       fontSize: '7.5px', fontStyle: '700', color: cssColor(COLORS.gold)
     });
@@ -337,12 +348,18 @@ export class GameScene extends Phaser.Scene {
         const isSelected = this.selected?.type === 'board' && this.selected.uid === figure.uid;
         drawCard(this, this.root, {
           cx, cy: cardY, w: cardW, h: cardH, figure, selected: isSelected,
+          arrive: this.arrival === figure.uid,
           onClick: () => this.selectBoard(figure.uid)
         });
+        if (this.arrival === figure.uid) {
+          burst(this, this.root, cx, cardY, COLORS.goldLight);
+          this.arrival = null;
+        }
       } else {
         panel(this, this.root, cx - cardW / 2, cardY - cardH / 2, cardW, cardH, {
-          fill: 0x0e1522, stroke: 0x26344a, radius: 8, alpha: 0.7
+          fill: 0x08091e, stroke: 0x514565, radius: 5, alpha: 0.58
         });
+        icon(this, this.root, cx, cardY, 'crown', 18, 0x584966);
       }
     }
   }
@@ -465,9 +482,9 @@ export class GameScene extends Phaser.Scene {
   drawShop(rect) {
     const p = this.run.player;
     panel(this, this.root, rect.x, rect.y, rect.w, rect.h, {
-      fill: COLORS.panel, stroke: 0x33445f, radius: 10
+      fill: p.frozen ? 0x143853 : COLORS.panel, stroke: p.frozen ? 0x86e6ff : 0x846237, alpha: 0.96
     });
-    text(this, this.root, rect.x + 10, rect.y + 6, `THE COURT · Era ${p.era}`, {
+    text(this, this.root, rect.x + 10, rect.y + 6, `THE COURT · Era ${p.era}${p.frozen ? '   /   FROZEN' : ''}`, {
       fontSize: '7.5px', fontStyle: '700', color: cssColor(COLORS.gold)
     });
     text(this, this.root, rect.x + rect.w - 10, rect.y + 6, `Figure cost ${figureCost(this.run)}`, {
@@ -490,7 +507,7 @@ export class GameScene extends Phaser.Scene {
         const isSelected = this.selected?.type === 'shop' && this.selected.index === i;
         drawCard(this, this.root, {
           cx, cy: cardY, w: cardW, h: cardH, figure, selected: isSelected,
-          showCost: figureCost(this.run),
+          showCost: figureCost(this.run), deal: this.deal && !this.modal, delay: i * 46,
           onClick: () => this.selectShop(i)
         });
       } else {
@@ -673,7 +690,9 @@ export class GameScene extends Phaser.Scene {
     const result = buyFigure(this.run, index);
     if (!result.ok) return this.showToast(result.reason);
     this.selected = null;
+    haptic('tick');
     if (result.triples?.length) this.modal = { type: 'discover' };
+    else this.arrival = this.run.player.board.at(-1).uid;
     this.render();
   }
 
@@ -684,6 +703,7 @@ export class GameScene extends Phaser.Scene {
     this.selected = null;
     if (this.run.pendingDiscovers.length > 0) this.modal = { type: 'discover' };
     this.showToast(`${result.edict.name} is cast.`);
+    if (!this.modal) burst(this, this.root, this.uiW/2, 285, 0xb898ff, 44);
   }
 
   doSellSelected() {
@@ -704,13 +724,15 @@ export class GameScene extends Phaser.Scene {
     const result = refreshCourt(this.run);
     if (!result.ok) return this.showToast(result.reason);
     this.selected = null;
+    this.deal = true;
     this.render();
   }
 
   doFreeze() {
     if (this.modal) return;
-    toggleFreeze(this.run);
+    const frozen = toggleFreeze(this.run);
     this.render();
+    if (frozen) burst(this, this.root, this.uiW / 2, 480, 0x85eaff, 38);
   }
 
   doDecree() {
@@ -726,6 +748,7 @@ export class GameScene extends Phaser.Scene {
     const result = useDecree(this.run);
     if (!result.ok) return this.showToast(result.reason);
     this.showToast('Decree issued for this turn.');
+    burst(this, this.root, this.uiW/2, 280, COLORS.goldLight, 38);
   }
 
   doAscend() {
@@ -734,7 +757,9 @@ export class GameScene extends Phaser.Scene {
     if (!result.ok) return this.showToast(result.reason);
     this.selected = null;
     const bonus = result.authorityGain > 0 ? ` Augustus grants +${result.authorityGain} Authority.` : '';
+    this.deal = true;
     this.showToast(`Ascended to Era ${result.era}.${bonus}`);
+    chapter(this, this.root, this.uiW/2, 300, this.uiW, `ERA ${result.era}`, ERA_NAMES[result.era], 'crown', 0xbbaaff);
   }
 
   doToBattle() {
@@ -751,8 +776,8 @@ export class GameScene extends Phaser.Scene {
     const report = resolveRound(this.run, this.modal.setup, planId);
     this.combatSetup = null;
     this.selected = null;
-    this.modal = { type: 'report', report };
-    this.render();
+    this.modal = { type: 'march' };
+    this.scene.start('Battle', { run: this.run, leaderId: this.leaderId, report });
   }
 
   chooseDiscoverCard(cardId) {
@@ -767,6 +792,7 @@ export class GameScene extends Phaser.Scene {
     if (!result.ok) return this.showToast(result.reason);
     this.modal = this.run.pendingDiscovers.length > 0 ? { type: 'discover' } : null;
     this.showToast(`${result.edict.name} is cast.`);
+    if (!this.modal) burst(this, this.root, this.uiW/2, 285, 0xb898ff, 44);
   }
 
   closeModal() {
@@ -785,12 +811,19 @@ export class GameScene extends Phaser.Scene {
       this.render();
       return;
     }
+    this.deal = !this.run.player.frozen;
     advanceRound(this.run);
+    this.setField();
     this.modal = null;
     this.combatSetup = null;
     this.selected = null;
     this.toast = null;
     this.render();
+    const turning = this.run.activeTurningPoint;
+    const heading = `ROUND ${this.run.round}`;
+    chapter(this, this.root, this.uiW/2, 300, this.uiW, heading,
+      turning?.name ?? ERA_NAMES[this.run.player.era], turning ? 'flame' : 'flag',
+      turning ? 0xff9860 : COLORS.goldLight);
   }
 
   gameOverRestart() {

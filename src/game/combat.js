@@ -33,6 +33,13 @@ export function simulateCombat(leftInput, rightInput, opts = {}) {
     }
   }
 
+  // Capture the real queues, including all opening buffs, before the first blow.
+  // Each snapshot is detached from later damage and post-combat upgrades.
+  const formation = () => ['left', 'right'].map(key => sides[key].queue.map(fig => ({
+    ...publicCombatant(fig), taunt: fig.taunt, shield: fig.divineShield
+  })));
+  const replay = opts.record ? { opening: formation(), strikes: [] } : null;
+
   // 3. Attack loop.
   let turn = 'left';
   let guard = 0;
@@ -75,11 +82,16 @@ export function simulateCombat(leftInput, rightInput, opts = {}) {
 
     const atkBefore = attacker.atk;
     const defBefore = target.atk;
+    const strikes = [];
+    const hit = (fig, amount, defender, source, dealer) => {
+      if (amount > 0 && replay) strikes.push({ uid: fig.uid, amount, blocked: fig.divineShield });
+      applyDamage(fig, amount, defender, source, dealer);
+    };
     let targetDied = false;
 
     if (bonusDamage > 0) {
       say(`Borrowed Arrows deals ${bonusDamage} to ${target.name} first.`);
-      applyDamage(target, bonusDamage, enemy, side, attacker);
+      hit(target, bonusDamage, enemy, side, attacker);
       if (target.hp <= 0) {
         targetDied = true;
       }
@@ -87,8 +99,8 @@ export function simulateCombat(leftInput, rightInput, opts = {}) {
 
     if (!targetDied) {
       // Simultaneous combat damage.
-      applyDamage(target, atkBefore, enemy, side, attacker);
-      applyDamage(attacker, defBefore, side, enemy, target);
+      hit(target, atkBefore, enemy, side, attacker);
+      hit(attacker, defBefore, side, enemy, target);
       say(`${attacker.name} (${atkBefore} ATK) strikes ${target.name} (${defBefore} ATK).`);
       if (target.hp <= 0) targetDied = true;
     }
@@ -118,6 +130,10 @@ export function simulateCombat(leftInput, rightInput, opts = {}) {
       side.queue.push(attacker);
     }
 
+    replay?.strikes.push({
+      attacker: attacker.uid, target: target.uid, arrows: bonusDamage,
+      hits: strikes, after: formation()
+    });
     if (sides.left.queue.length === 0 || sides.right.queue.length === 0) break;
     turn = other(turn);
   }
@@ -148,6 +164,7 @@ export function simulateCombat(leftInput, rightInput, opts = {}) {
   }
 
   return {
+    replay,
     winner,
     damage,
     leftSurvivors,

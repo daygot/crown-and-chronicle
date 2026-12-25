@@ -6,17 +6,17 @@ export const FONT_BODY = '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-se
 export const FONT_DISPLAY = 'Georgia, "Times New Roman", serif';
 
 export const COLORS = {
-  bg: 0x0b111c,
-  panel: 0x131c2b,
-  panelLight: 0x1b2638,
-  panelDark: 0x0d1420,
-  ink: 0xe8edf5,
-  muted: 0x98a4b8,
-  faint: 0x5f6c82,
-  gold: 0xd4a843,
-  goldLight: 0xf4d58a,
-  goldDark: 0x8f6f25,
-  red: 0xc94b4b,
+  bg: 0x090b1e,
+  panel: 0x151831,
+  panelLight: 0x212342,
+  panelDark: 0x0c0e24,
+  ink: 0xfff6e4,
+  muted: 0xc2c3de,
+  faint: 0x9399b8,
+  gold: 0xf5bd60,
+  goldLight: 0xffe3a0,
+  goldDark: 0xa16a39,
+  red: 0xf46a68,
   redDark: 0x7a2a2a,
   green: 0x4f9a6b,
   greenDark: 0x27513a,
@@ -30,7 +30,7 @@ export function cssColor(color) {
 
 export function panel(scene, root, x, y, w, h, opts = {}) {
   const g = scene.add.graphics();
-  const radius = opts.radius ?? 12;
+  const radius = Math.min(opts.radius ?? 5, 5);
   if (opts.shadow) {
     g.fillStyle(0x000000, opts.shadowAlpha ?? 0.28);
     g.fillRoundedRect(x + 2, y + 3, w, h, radius);
@@ -40,6 +40,12 @@ export function panel(scene, root, x, y, w, h, opts = {}) {
   if (opts.stroke != null) {
     g.lineStyle(opts.strokeWidth ?? 1, opts.stroke, opts.strokeAlpha ?? 1);
     g.strokeRoundedRect(x, y, w, h, radius);
+  }
+  if (h > 32 && w >= 90) {
+    g.lineStyle(1, 0xffe6b7, 0.14);
+    g.lineBetween(x + radius, y + 2, x + w - radius, y + 2);
+    g.lineStyle(2, 0x030619, 0.55);
+    g.lineBetween(x + radius, y + h - 2, x + w - radius, y + h - 2);
   }
   root.add(g);
   return g;
@@ -52,7 +58,11 @@ export function text(scene, root, x, y, value, style = {}) {
     fontStyle: style.fontStyle ?? 'normal',
     color: style.color ?? cssColor(COLORS.ink),
     align: style.align ?? 'left',
-    lineSpacing: style.lineSpacing ?? 0
+    lineSpacing: style.lineSpacing ?? 0,
+    resolution: 2,
+    letterSpacing: style.letterSpacing ?? 0,
+    stroke: style.stroke ?? '#080817',
+    strokeThickness: style.strokeThickness ?? 0
   };
   if (style.wordWrap) textStyle.wordWrap = { width: style.wordWrap };
   const t = scene.add.text(x, y, value, textStyle);
@@ -86,13 +96,17 @@ export function button(scene, root, opts) {
   const bgStroke = selected ? COLORS.goldLight : (disabled ? 0x2c3748 : stroke);
   const strokeWidth = selected ? 2 : 1;
 
+  const r = Math.min(5, radius);
+  const left = x - w / 2, top = y - h / 2;
   const g = scene.add.graphics();
-  g.fillStyle(0x000000, 0.18);
-  g.fillRoundedRect(x - w / 2 + 1, y - h / 2 + 2, w, h, radius);
-  g.fillStyle(bgFill, 1);
-  g.fillRoundedRect(x - w / 2, y - h / 2, w, h, radius);
-  g.lineStyle(strokeWidth, bgStroke, 1);
-  g.strokeRoundedRect(x - w / 2, y - h / 2, w, h, radius);
+  g.fillStyle(0x030417, 0.65).fillRoundedRect(left, top + 3, w, h, r);
+  g.fillStyle(bgFill, 1).fillRoundedRect(left, top, w, h, r);
+  g.lineStyle(strokeWidth, bgStroke, 1).strokeRoundedRect(left, top, w, h, r);
+  if (!disabled) {
+    g.fillGradientStyle(bgStroke, bgStroke, bgFill, bgFill, 0.27, 0.27, 0, 0);
+    g.fillRect(left + 2, top + 2, w - 4, h - 4);
+    g.lineStyle(1, 0xffefb8, 0.42).lineBetween(left + r, top + 2, left + w - r, top + 2);
+  }
   root.add(g);
 
   const color = disabled ? COLORS.faint : textColor;
@@ -134,8 +148,10 @@ export function button(scene, root, opts) {
   }
 
   if (!disabled && onClick) {
-    const hit = scene.add.rectangle(x, y, w, h, 0x000000, 0.001);
+    const hit = scene.add.rectangle(x, y, w, h, bgStroke, 0.001);
     hit.setInteractive({ useHandCursor: true });
+    hit.on('pointerover', () => hit.setAlpha(0.18));
+    hit.on('pointerout', () => hit.setAlpha(0.001));
     hit.on('pointerdown', () => onClick());
     root.add(hit);
   }
@@ -145,8 +161,14 @@ export function button(scene, root, opts) {
 
 // Compact card used on the board, in the shop, and as a mini rival-preview tile.
 export function drawCard(scene, root, opts) {
+  const frame = scene.add.container(opts.cx, opts.cy);
+  root.add(frame);
+  const face = scene.add.container();
+  frame.add(face);
+  root = face;
+  const cx = 0, cy = 0;
   const {
-    cx, cy, w, h, figure, selected = false, onClick = null, mini = false,
+    w, h, figure, selected = false, onClick = null, mini = false,
     showCost = null, dim = false
   } = opts;
   if (!figure) return;
@@ -164,10 +186,15 @@ export function drawCard(scene, root, opts) {
   g.fillRoundedRect(cx - w / 2, cy - h / 2, w, h, mini ? 5 : 8);
   g.lineStyle(borderWidth, borderColor, 1);
   g.strokeRoundedRect(cx - w / 2, cy - h / 2, w, h, mini ? 5 : 8);
+  const top = -h/2, left = -w/2;
   if (!mini) {
-    // Calling-colour ribbon at the top edge.
-    g.fillStyle(primary.color, 0.95);
-    g.fillRoundedRect(cx - w / 2 + 3, cy - h / 2 + 2, w - 6, 4, 2);
+    g.fillGradientStyle(primary.color, primary.color, 0x172132, 0x172132, 0.68, 0.68, 0, 0);
+    g.fillRect(left+3,top+3,w-6,h*0.74);
+    g.lineStyle(1, borderColor, 0.58).strokeRect(left+3,top+3,w-6,h-6);
+    g.fillStyle(selected || figure.legend ? COLORS.goldLight : primary.light);
+    for (const d of [-1,1]) {
+      g.fillTriangle(d*(w/2-2),top+2,d*(w/2-12),top+2,d*(w/2-2),top+12);
+    }
   }
   root.add(g);
 
@@ -185,14 +212,15 @@ export function drawCard(scene, root, opts) {
       }).setOrigin(0.5);
       root.add(stat);
     } else {
-      const size = Math.min(w - 12, h * 0.40);
-      const img = scene.add.image(cx, cy - h * 0.12, portraitKey).setDisplaySize(size, size);
+      const size = Math.min(w - 10, h * 0.45);
+      const img = scene.add.image(cx, cy - h * 0.16, portraitKey).setDisplaySize(size, size);
       if (dim) img.setAlpha(0.55);
       root.add(img);
 
       // Name.
       const nameSize = Math.max(7, Math.min(9.5, w * 0.145));
-      const name = scene.add.text(cx, cy + h * 0.10, figure.name, {
+      const name = scene.add.text(cx, cy + h * 0.065, figure.name, {
+        resolution: 2,
         fontFamily: FONT_BODY,
         fontSize: `${nameSize}px`,
         fontStyle: '700',
@@ -201,7 +229,9 @@ export function drawCard(scene, root, opts) {
         wordWrap: { width: w - 4 },
         lineSpacing: -1
       }).setOrigin(0.5, 0);
-      name.setMaxLines(2);
+      if (name.width > w-4 || name.height > h*0.21) {
+        name.setScale(Math.min((w-4)/name.width, h*0.21/name.height));
+      }
       root.add(name);
 
       // Attack and health pills.
@@ -269,9 +299,16 @@ export function drawCard(scene, root, opts) {
   }
 
   if (onClick) {
-    const hit = scene.add.rectangle(cx, cy, w, h, 0x000000, 0.001);
+    const hit = scene.add.rectangle(cx, cy, w, h, primary.light, 0.001);
     hit.setInteractive({ useHandCursor: true });
+    hit.on('pointerover', () => hit.setAlpha(0.12));
+    hit.on('pointerout', () => hit.setAlpha(0.001));
     hit.on('pointerdown', () => onClick());
     root.add(hit);
   }
+  if (!scene.reduced && (opts.deal || opts.arrive)) {
+    face.setScale(opts.arrive ? 1.35 : 0.05, 1).setY(opts.arrive ? 35 : 9).setAlpha(0.15);
+    scene.tweens.add({targets:face, scaleX:1, y:0, alpha:1, duration:280, delay:opts.delay ?? 0, ease:'Back.easeOut'});
+  }
+  return frame;
 }

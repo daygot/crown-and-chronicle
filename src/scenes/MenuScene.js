@@ -1,16 +1,14 @@
-// Title and leader-select screen.
-
 import { LEADERS, CALLINGS } from '../data/cards.js';
 import { registerIcons } from '../icons.js';
 import { ICON_NAMES, registerPortraits } from '../sprites/portraits.js';
-import {
-  panel, text, icon, COLORS, FONT_DISPLAY, cssColor
-} from '../ui/widgets.js';
+import { backdrop } from '../sprites/landscape.js';
+import { house } from '../sprites/heraldry.js';
+import { text, icon, COLORS, FONT_DISPLAY, cssColor } from '../ui/widgets.js';
+import { burst, shine, rule } from '../ui/effects.js';
+import { haptic } from '../haptics.js';
 
 export class MenuScene extends Phaser.Scene {
-  constructor() {
-    super('Menu');
-  }
+  constructor() { super('Menu'); }
 
   preload() {
     registerIcons(this, ICON_NAMES);
@@ -18,232 +16,163 @@ export class MenuScene extends Phaser.Scene {
   }
 
   create() {
-    this.cameras.main.setBackgroundColor(COLORS.bg);
-    this.bg = this.add.graphics().setDepth(0);
-    this.bgCrown = this.add.image(0, 0, 'icon-crown').setDepth(1).setAlpha(0.045);
-    this.root = this.add.container(0, 0).setDepth(5);
     this.starting = false;
-    this.leaders = shuffle(LEADERS).slice(0, 3);
+    this.reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.coarse = window.matchMedia('(any-pointer: coarse)').matches;
-
+    this.leaders = shuffle(LEADERS).slice(0, 3);
+    this.root = this.add.container();
+    this.bg = null;
+    this.layout();
     this.input.keyboard.on('keydown', this.onKey, this);
     this.scale.on('resize', this.layout, this);
     this.events.once('shutdown', () => {
       this.input.keyboard.off('keydown', this.onKey, this);
       this.scale.off('resize', this.layout, this);
     });
-
-    this.layout();
   }
 
   layout() {
-    const width = this.scale.gameSize.width;
-    const height = this.scale.gameSize.height;
+    const { width, height } = this.scale.gameSize;
     if (!width || !height) return;
-
-    this.drawBackground(width, height);
-    this.build(width, height);
-  }
-
-  drawBackground(width, height) {
-    const g = this.bg;
-    g.clear();
-    g.fillStyle(COLORS.bg, 1);
-    g.fillRect(0, 0, width, height);
-    g.fillStyle(0x14233a, 0.7);
-    g.fillCircle(width * 0.88, height * 0.08, Math.max(180, width * 0.4));
-    g.fillStyle(0x2a1f1a, 0.55);
-    g.fillCircle(width * 0.08, height * 0.92, Math.max(200, width * 0.45));
-    g.fillStyle(0x1b2c45, 0.35);
-    g.fillCircle(width * 0.15, height * 0.18, Math.max(120, width * 0.22));
-
-    g.lineStyle(1, 0x2b3d59, 0.22);
-    const step = Math.max(36, Math.min(64, width / 10));
-    for (let x = -height; x < width + height; x += step) {
-      g.lineBetween(x, 0, x + height * 0.55, height);
+    this.bg?.destroy();
+    this.bg = backdrop(this);
+    const root = this.root;
+    root.removeAll(true);
+    const wide = width / height >= 1.04 || width >= 810;
+    const h = wide ? 730 : 788;
+    const scale = Math.max(0.01, Math.min((height - 14) / h, (width - 20) / (wide ? 874 : 345), 1.65));
+    const w = Math.min((width - 20) / scale, wide ? 1000 : 490);
+    const cx = w / 2;
+    root.setPosition((width - w * scale) / 2, (height - h * scale) / 2).setScale(scale);
+    const crownY = wide ? 50 : 43;
+    shine(this,root,cx,crownY,286,166,0xff8c3e,0.36);
+    rule(this,root,cx,crownY,wide ? 338 : 238);
+    root.add(this.add.image(cx,crownY,'regalia').setDisplaySize(82,52));
+    if (!this.reduced) {
+      const star = this.add.image(cx+2,crownY-24,'glint').setTint(0xfff5ad).setScale(1.65);
+      root.add(star);
+      this.tweens.add({targets:star,alpha:0.18,scale:0.52,duration:950,yoyo:true,repeat:-1});
+      star.once('destroy',()=>this.tweens.killTweensOf(star));
     }
-    for (let y = 0; y < height; y += step) {
-      g.lineBetween(0, y, width, y);
-    }
-
-    if (this.bgCrown) {
-      this.bgCrown.setPosition(width / 2, height / 2);
-      const size = Math.min(width, height) * 0.72;
-      this.bgCrown.setDisplaySize(size, size);
-    }
-  }
-
-  build(width, height) {
-    this.root.removeAll(true);
-    const uiW = Math.min(width - 20, 860);
-    const designH = 686;
-    const scale = Math.min(1, (height - 12) / designH);
-    const rootX = (width - uiW * scale) / 2;
-    const rootY = (height - designH * scale) / 2;
-    this.root.setPosition(rootX, rootY);
-    this.root.setScale(scale);
-
-    const cx = uiW / 2;
-
-    // Header.
-    icon(this, this.root, cx, 20, 'crown', 30, COLORS.gold);
-    text(this, this.root, cx, 54, 'CROWN & CHRONICLE', {
-      fontFamily: FONT_DISPLAY,
-      fontSize: uiW > 600 ? '34px' : '27px',
-      fontStyle: '700',
-      color: cssColor(COLORS.goldLight),
-      origin: 0.5
+    const titleY = wide ? 118 : 99;
+    const title = text(this,root,cx,titleY,'CROWN & CHRONICLE',{
+      origin:0.5,fontFamily:FONT_DISPLAY,fontSize:'62px',fontStyle:'700',letterSpacing:1,
+      stroke:'#23142b',strokeThickness:6
     });
-    text(this, this.root, cx, 82, 'An auto-battler of leaders, legends, and long games', {
-      fontSize: uiW > 600 ? '13px' : '11px',
-      color: cssColor(COLORS.muted),
-      origin: 0.5
+    const gold = title.context.createLinearGradient(0,8,0,title.height-8);
+    ['#fffbe5','#fff0b9','#ffca65','#ed9942','#ffea9b'].forEach((color,i)=>gold.addColorStop(i/4,color));
+    title.setFill(gold).setShadow(0,4,'#170e20',2,true,true).setScale(Math.min(1,(w-6)/title.width));
+    text(this,root,cx,wide ? 184 : 148,'CHOOSE YOUR LEADER',{
+      fontSize:wide?'15px':'13px',fontStyle:'700',letterSpacing:3,origin:0.5,strokeThickness:4
     });
-    text(this, this.root, cx, 108,
-      'Build a Court. Spend Authority. Ascend through Eras. Outlast three rival sovereigns.',
-      {
-        fontSize: '10px',
-        color: cssColor(COLORS.ink),
-        origin: 0.5,
-        align: 'center',
-        wordWrap: uiW - 40
+    this.cards = this.leaders.map((leader,i)=>{
+      const cw = wide ? (w-48)/3 : w, ch = wide ? 436 : 175;
+      const x = wide ? cw/2 + i*(cw+24) : cx;
+      const y = wide ? 444 : 265+i*187;
+      const card = this.add.container(x,y);
+      root.add(card);
+      this.leaderCard(card,leader,i,cw,ch,wide);
+      const hit = this.add.rectangle(x,y,cw,ch,0,0.001).setInteractive({useHandCursor:true});
+      root.add(hit);
+      hit.on('pointerdown',()=>this.choose(i));
+      if (!this.coarse && !this.reduced) {
+        const hover = over => {
+          if (this.starting) return;
+          this.tweens.killTweensOf(card);
+          this.tweens.add({targets:card,scale:over?1.028:1,y:y-(over?7:0),alpha:1,duration:155,ease:'Power2'});
+        };
+        hit.on('pointerover',()=>hover(true));
+        hit.on('pointerout',()=>hover(false));
       }
-    );
-
-    text(this, this.root, cx, 134, 'CHOOSE YOUR LEADER', {
-      fontSize: '11px',
-      fontStyle: '700',
-      color: cssColor(COLORS.gold),
-      origin: 0.5
+      if (!this.reduced && !this.starting) {
+        card.setAlpha(0).setY(y+34);
+        this.tweens.add({targets:card,y,alpha:1,duration:395,delay:i*85,ease:'Power3'});
+      }
+      return card;
     });
-    text(this, this.root, cx, 150, this.coarse ? 'Tap a leader to begin' : 'Click a leader or press 1–3', {
-      fontSize: '9px',
-      color: cssColor(COLORS.muted),
-      origin: 0.5
-    });
-
-    const cardX = 8;
-    const cardW = uiW - 16;
-    const cardH = 160;
-    const gap = 8;
-    let y = 164;
-
-    this.leaders.forEach((leader, index) => {
-      this.drawLeaderCard(leader, index, cardX, y, cardW, cardH);
-      y += cardH + gap;
-    });
-
-    text(this, this.root, cx, 674, 'Prototype · Single-player table · 3 AI rivals · 6 Eras · 6 Leaders', {
-      fontSize: '8px',
-      color: cssColor(COLORS.faint),
-      origin: 0.5
+    text(this,root,cx,h-25,this.coarse?'Tap a banner to begin':'Click a banner or press 1, 2 or 3',{
+      origin:0.5,fontSize:wide?'15px':'13px',color:'#fff3d0',strokeThickness:3
     });
   }
 
-  drawLeaderCard(leader, index, x, y, w, h) {
-    const primary = CALLINGS[leader.callings[0]] || CALLINGS.sage;
-    const secondary = CALLINGS[leader.callings[1]] || primary;
-    panel(this, this.root, x, y, w, h, {
-      fill: COLORS.panelLight,
-      stroke: primary.color,
-      strokeAlpha: 0.85,
-      strokeWidth: 1,
-      radius: 12,
-      shadow: true,
-      shadowAlpha: 0.25
-    });
-
-    // Portrait frame.
-    panel(this, this.root, x + 14, y + 20, 78, 78, {
-      fill: 0x0e1624,
-      stroke: primary.color,
-      strokeAlpha: 0.9,
-      radius: 10
-    });
-    if (this.textures.exists(`portrait-${leader.id}`)) {
-      const img = this.add.image(x + 53, y + 59, `portrait-${leader.id}`).setDisplaySize(68, 68);
-      this.root.add(img);
+  leaderCard(card,leader,i,w,h,wide) {
+    const {key,dark,mid,bright,shine:light} = house(this,leader.id);
+    const x = -w/2, y = -h/2;
+    const g = this.add.graphics();
+    card.add(g);
+    g.fillStyle(0x080519,0.52).fillRect(x-3,y+5,w+6,h+3);
+    g.fillStyle(0x0d0e23).fillRect(x,y,w,h);
+    const artW = wide ? w-10 : 97, artH = wide ? 164 : h-10;
+    const ax = x+5, ay = y+5, cx = ax+artW/2, cy = ay+artH/2;
+    // Woven sunburst tabard, inset enamel frame and sheet-gold corner caps.
+    g.fillGradientStyle(mid,dark,dark,0x131029).fillRect(ax,ay,artW,artH);
+    g.fillStyle(bright,0.14);
+    for(let j=0;j<artW;j+=18) {
+      g.fillTriangle(cx,cy,ax+j,ay,ax+j+8,ay);
+      g.fillTriangle(cx,cy,ax+j,ay+artH,ax+j+8,ay+artH);
     }
-
-    // Calling pips.
-    const iconX = x + 14 + 39;
-    const iconY = y + 110;
-    icon(this, this.root, iconX - 8, iconY, primary.icon, 13, primary.light);
-    icon(this, this.root, iconX + 8, iconY, secondary.icon, 13, secondary.light);
-
-    const textX = x + 106;
-    const textW = w - 122;
-
-    text(this, this.root, textX, y + 12, leader.name, {
-      fontFamily: FONT_DISPLAY,
-      fontSize: w > 600 ? '17px' : '15px',
-      fontStyle: '700',
-      color: cssColor(COLORS.ink)
-    });
-    text(this, this.root, textX, y + 32, leader.title, {
-      fontSize: '9px',
-      fontStyle: 'italic',
-      color: cssColor(COLORS.muted)
-    });
-
-    const callingNames = leader.callings
-      .map((key) => CALLINGS[key]?.name || key)
-      .join(' · ');
-    text(this, this.root, textX, y + 48, callingNames.toUpperCase(), {
-      fontSize: '8px',
-      fontStyle: '700',
-      color: cssColor(primary.light)
-    });
-
-    text(this, this.root, textX, y + 64, 'LEGACY', {
-      fontSize: '7px',
-      fontStyle: '700',
-      color: cssColor(COLORS.gold)
-    });
-    text(this, this.root, textX, y + 74, leader.legacy, {
-      fontSize: '8.5px',
-      color: cssColor(COLORS.ink),
-      wordWrap: textW,
-      lineSpacing: -1
-    });
-
-    text(this, this.root, textX, y + 114, 'DECREE', {
-      fontSize: '7px',
-      fontStyle: '700',
-      color: cssColor(COLORS.gold)
-    });
-    text(this, this.root, textX, y + 124, leader.decree, {
-      fontSize: '8.5px',
-      color: cssColor(COLORS.ink),
-      wordWrap: textW,
-      lineSpacing: -1
-    });
-
-    // Number badge.
-    const badge = this.add.circle(x + w - 18, y + 18, 11, 0x0e1624, 1);
-    badge.setStrokeStyle(1, COLORS.gold, 1);
-    this.root.add(badge);
-    text(this, this.root, x + w - 18, y + 18, `${index + 1}`, {
-      fontSize: '11px', fontStyle: '700', color: cssColor(COLORS.goldLight), origin: 0.5
-    });
-
-    const hit = this.add.rectangle(x + w / 2, y + h / 2, w, h, 0x000000, 0.001);
-    hit.setInteractive({ useHandCursor: true });
-    hit.on('pointerdown', () => this.choose(leader));
-    this.root.add(hit);
+    for(const d of [-1,1]) {
+      const ex=cx+d*artW/2;
+      for(let j=0;j<artH;j+=18) g.fillTriangle(cx,cy,ex,ay+j,ex,ay+j+8);
+    }
+    g.lineStyle(2,COLORS.gold,1).strokeRect(x,y,w,h);
+    g.lineStyle(1,0xb78149,0.8).strokeRect(x+4,y+4,w-8,h-8);
+    for (const a of [-1,1]) for (const b of [-1,1]) {
+      const ex=a*w/2, ey=b*h/2;
+      g.fillStyle(0xe4a74d).fillTriangle(ex,ey,ex-a*23,ey,ex,ey-b*23);
+      g.fillStyle(0xffeaa2).fillTriangle(ex,ey,ex-a*14,ey,ex,ey-b*14);
+      g.fillStyle(mid).fillRect(ex-a*6-2,ey-b*6-2,4,4);
+    }
+    const sealY = cy-(wide?0:8), r = wide?66:39;
+    g.lineStyle(1,light,0.52).strokeCircle(cx,sealY,r).strokeCircle(cx,sealY,r-4);
+    shine(this,card,cx,sealY,r*3.8,r*3.8,bright,0.52);
+    const crest=this.add.image(cx,sealY,key);
+    card.add(crest.setScale((wide?128:79)/crest.width));
+    const badgeX = wide?x+29:cx, badgeY = wide?y+30:y+h-26;
+    card.add(this.add.rectangle(badgeX,badgeY,21,21,0x100c22).setAngle(45).setStrokeStyle(1,COLORS.gold));
+    text(this,card,badgeX,badgeY,String(i+1),{origin:0.5,fontSize:'15px',fontFamily:FONT_DISPLAY,fontStyle:'700',color:'#ffe495'});
+    const tx = wide?0:x+114, tw = wide?w-36:w-130;
+    const label=(offset,value,size,color,style={})=>{
+      const t=text(this,card,tx,y+offset,value,{
+        fontSize:`${size}px`,color,origin:{x:wide?0.5:0,y:0},align:wide?'center':'left',...style
+      });
+      if (t.width>tw) t.setScale(tw/t.width);
+      return t;
+    };
+    label(wide?181:11,leader.name,wide?23:17,'#fff1ca',{fontFamily:FONT_DISPLAY,fontStyle:'700'});
+    label(wide?211:32,leader.title,wide?14:11,'#ccc3dc',{fontFamily:FONT_DISPLAY,fontStyle:'italic'});
+    const calls=leader.callings.map(id=>CALLINGS[id]);
+    const calling=label(wide?237:49,calls.map(c=>c.name.toUpperCase()).join('   /   '),wide?10:9,cssColor(light),{fontStyle:'700',letterSpacing:0.6});
+    if (wide) {
+      calls.forEach((call,j)=>icon(this,card,(j?1:-1)*(calling.width/2+15),y+243,call.icon,15,light));
+      rule(this,card,0,y+265,w-56);
+    }
+    for(const [kind,offset,space] of [['legacy',wide?279:66,wide?53:39],['decree',wide?354:119,wide?52:33]]) {
+      label(offset,kind.toUpperCase(),wide?10:9,'#ffc469',{fontStyle:'700',letterSpacing:1.6});
+      const desc=label(offset+(wide?17:12),leader[kind],wide?13:11,'#e9e6f4',{wordWrap:tw,lineSpacing:wide?2:0});
+      desc.setScale(Math.min(desc.scaleX,space/desc.height));
+    }
   }
 
-  choose(leader) {
+  choose(i) {
     if (this.starting) return;
-    this.starting = true;
-    this.scene.start('Game', { leaderId: leader.id });
+    this.starting=true;
+    const start=()=>this.scene.start('Game',{leaderId:this.leaders[i].id});
+    if (this.reduced) return start();
+    haptic('tick');
+    this.cards.forEach((card,j)=>{
+      this.tweens.killTweensOf(card);
+      this.tweens.add({targets:card,scale:i===j?1.09:0.86,alpha:i===j?1:0,duration:255});
+    });
+    const card=this.cards[i];
+    burst(this,this.root,card.x,card.y,COLORS.goldLight,54);
+    this.cameras.main.fadeOut(385,9,8,26);
+    this.time.delayedCall(395,start);
   }
 
   onKey(event) {
-    if (event.key === '1') this.choose(this.leaders[0]);
-    else if (event.key === '2') this.choose(this.leaders[1]);
-    else if (event.key === '3') this.choose(this.leaders[2]);
-    else if (event.key === 'Enter' || event.key === ' ') this.choose(this.leaders[0]);
+    if (['1','2','3'].includes(event.key)) this.choose(Number(event.key)-1);
+    else if (event.key==='Enter' || event.key===' ') this.choose(0);
   }
 }
 

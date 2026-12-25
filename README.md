@@ -9,7 +9,7 @@ Open the game preview and choose a leader. The prototype is built with Phaser 4 
 ## Core loop
 
 1. **Reign** — Spend Authority to recruit figures, refresh the Court, buy Edicts from the Archive, use your Leader's Decree, or Ascend to the next Era.
-2. **Campaign** — Press the crossed swords (or Space). Choose a Battle Plan, then combat resolves automatically.
+2. **Campaign** — Press the crossed swords (or Space). Choose a Battle Plan, then watch your companies fight on Sunfall Keep, Frostveil Pass, or the Ashen Rift. Click anywhere or press Space, Enter, or Escape to skip to the report. Skipping does not change the outcome.
 3. **Aftermath** — Surviving champions gain Renown; three copies combine into a Legend and unlock a Discovery; fallen figures are recorded in your Chronicle.
 
 ## Controls

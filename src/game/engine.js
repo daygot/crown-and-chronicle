@@ -624,6 +624,7 @@ export function resolveRound(game, setup, playerPlan) {
   };
 
   const result = simulateCombat(leftInput, rightInput, {
+    record: true,
     round: game.round,
     totalWar,
     damageCap
@@ -744,6 +745,7 @@ export function resolveRound(game, setup, playerPlan) {
     playerDamage,
     rivalDamage,
     playerRenown,
+    replay: result.replay,
     log: result.log,
     world,
     playerStability: p.stability,

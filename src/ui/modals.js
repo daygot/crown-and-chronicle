@@ -1,12 +1,16 @@
 // Modal dialogs for the game scene: Battle Plans, discoveries, reports, and info.
 
 import { CALLINGS, leaderById } from '../data/cards.js';
+import { fieldKey } from '../sprites/landscape.js';
+import { FIELDS } from '../sprites/palette.js';
+import { shine } from './effects.js';
 import {
   panel, text, icon, button, drawCard, COLORS, FONT_DISPLAY, cssColor
 } from './widgets.js';
 
 export function renderModal(scene, root, modal, uiW, designH) {
-  const overlay = scene.add.rectangle(uiW / 2, designH / 2, uiW, designH, 0x05070d, 0.84);
+  const { width, height } = scene.scale.gameSize;
+  const overlay = scene.add.rectangle(uiW / 2, designH / 2, width / scene.uiScale + 4, height / scene.uiScale + 4, 0x050619, 0.76);
   overlay.setInteractive();
   root.add(overlay);
 
@@ -32,8 +36,12 @@ function frame(scene, root, uiW, designH, mh, maxW = 480, stroke = COLORS.goldDa
     shadowAlpha: 0.45
   });
   const line = scene.add.graphics();
-  line.lineStyle(1, COLORS.goldDark, 0.55);
-  line.lineBetween(mx + 18, my + 46, mx + mw - 18, my + 46);
+  line.lineStyle(1, COLORS.goldDark, 0.7);
+  line.strokeRect(mx + 5, my + 5, mw - 10, mh - 10);
+  for (const x of [mx, mx + mw]) for (const y of [my, my + mh]) {
+    line.fillStyle(COLORS.gold, 1);
+    line.fillTriangle(x,y,x + (x === mx ? 17 : -17),y,x,y + (y === my ? 17 : -17));
+  }
   root.add(line);
   return { mx, my, mw, mh };
 }
@@ -58,8 +66,10 @@ function continueButton(scene, root, cx, y, onClick, iconName = 'arrow-right') {
 }
 
 function rowHit(scene, root, x, y, w, h, onClick) {
-  const hit = scene.add.rectangle(x, y, w, h, 0x000000, 0.001);
+  const hit = scene.add.rectangle(x, y, w, h, COLORS.goldLight, 0.001);
   hit.setInteractive({ useHandCursor: true });
+  hit.on('pointerover', () => hit.setAlpha(0.105));
+  hit.on('pointerout', () => hit.setAlpha(0.001));
   hit.on('pointerdown', onClick);
   root.add(hit);
   return hit;
@@ -83,29 +93,31 @@ function vanguardBonus(game) {
 function renderBattlePlan(scene, root, modal, uiW, designH) {
   const setup = modal.setup;
   const rival = setup.rival;
-  const mh = 440;
+  const mh = 512;
   const { mx, my, mw } = frame(scene, root, uiW, designH, mh, 500);
-
-  text(scene, root, mx + 20, my + 16, 'CHOOSE A BATTLE PLAN', {
-    fontFamily: FONT_DISPLAY, fontSize: '17px', fontStyle: '700', color: cssColor(COLORS.goldLight)
+  const panorama = scene.add.image(mx + mw/2, my + 62, fieldKey(scene, scene.field));
+  panorama.setDisplaySize(mw - 16, 208).setCrop(0, 0, panorama.width, panorama.height * 0.54);
+  panorama.setY(my + 112);
+  root.add(panorama);
+  root.add(scene.add.rectangle(mx + mw/2, my+64, mw - 16, 112, 0x090b1e, 0.39));
+  text(scene,root,mx+mw/2,my+33,`ROUND ${scene.run.round}   /   ${FIELDS[scene.field].name.toUpperCase()}`,{
+    fontSize:'11px',fontStyle:'700',letterSpacing:1,origin:0.5,color:'#fff2d4',strokeThickness:3
   });
-  text(scene, root, mx + 20, my + 40, `Round ${scene.run.round} · You vs ${rival.name} · Stability ${rival.stability}`, {
-    fontSize: '9px', color: cssColor(COLORS.muted)
+  text(scene,root,mx+mw/2,my+60,'Choose a Battle Plan',{
+    fontFamily:FONT_DISPLAY,fontSize:'23px',fontStyle:'700',origin:0.5,strokeThickness:4
   });
-
-  text(scene, root, mx + 20, my + 64, 'RIVAL COURT', {
-    fontSize: '7px', fontStyle: '700', color: cssColor(COLORS.gold)
+  text(scene,root,mx+mw/2,my+91,`${rival.name}   ·   ${rival.stability} Stability`,{
+    fontSize:'12px',origin:0.5,strokeThickness:3
   });
-
-  const miniW = 26;
-  const miniH = 36;
+  const miniW = 32;
+  const miniH = 44;
   const gap = 3;
   const n = rival.board.length;
   const total = n * miniW + Math.max(0, n - 1) * gap;
   let cardX = mx + (mw - total) / 2 + miniW / 2;
   for (const figure of rival.board) {
     drawCard(scene, root, {
-      cx: cardX, cy: my + 88, w: miniW, h: miniH, figure, mini: true
+      cx: cardX, cy: my + 148, w: miniW, h: miniH, figure, mini: true
     });
     cardX += miniW + gap;
   }
@@ -116,16 +128,12 @@ function renderBattlePlan(scene, root, modal, uiW, designH) {
   else if (setup.aiWillCounter) insight = 'The rival has Sun Tzu and will adapt after you choose.';
   else if (setup.rivalHasSunTzu && setup.playerHasMachiavelli) insight = 'Machiavelli hides your plan; the rival’s Sun Tzu cannot read it.';
 
-  panel(scene, root, mx + 16, my + 112, mw - 32, 28, {
+  panel(scene, root, mx + 16, my + 180, mw - 32, 35, {
     fill: COLORS.panelDark, stroke: 0x33445f, radius: 8
   });
-  text(scene, root, mx + 24, my + 119, insight, {
-    fontSize: '8.5px', color: cssColor(setup.insight ? COLORS.goldLight : COLORS.muted),
-    wordWrap: mw - 48, lineSpacing: -1
-  });
-
-  text(scene, root, mx + 20, my + 148, 'BATTLE PLANS', {
-    fontSize: '7px', fontStyle: '700', color: cssColor(COLORS.gold)
+  text(scene, root, mx + mw/2, my + 197, insight, {
+    fontSize: '10.5px', color: cssColor(setup.insight ? COLORS.goldLight : COLORS.muted),
+    origin:0.5, align:'center', wordWrap: mw - 48
   });
 
   const plans = [
@@ -143,19 +151,20 @@ function renderBattlePlan(scene, root, modal, uiW, designH) {
     }
   ];
 
-  let y = my + 162;
+  let y = my + 232;
   plans.forEach((plan, index) => {
     const rowX = mx + 16;
     const rowW = mw - 32;
     panel(scene, root, rowX, y, rowW, 66, {
       fill: COLORS.panelDark, stroke: plan.color, radius: 10
     });
+    shine(scene,root,rowX+24,y+33,65,65,plan.color,0.55);
     icon(scene, root, rowX + 24, y + 33, plan.icon, 24, plan.light);
-    text(scene, root, rowX + 46, y + 8, plan.name, {
-      fontSize: '12px', fontStyle: '700', color: cssColor(plan.light)
+    text(scene, root, rowX + 46, y + 6, plan.name, {
+      fontFamily: FONT_DISPLAY, fontSize: '15px', fontStyle: '700', color: cssColor(plan.light)
     });
     text(scene, root, rowX + 46, y + 26, plan.desc, {
-      fontSize: '8.5px', color: cssColor(COLORS.ink),
+      fontSize: '10.5px', color: cssColor(COLORS.ink),
       wordWrap: rowW - 70, lineSpacing: -1
     });
     const badge = scene.add.circle(rowX + rowW - 18, y + 18, 10, 0x0d1420, 1);
@@ -168,8 +177,8 @@ function renderBattlePlan(scene, root, modal, uiW, designH) {
     y += 72;
   });
 
-  text(scene, root, mx + mw / 2, my + mh - 18, 'Press 1, 2, or 3 — or tap a plan', {
-    fontSize: '8px', color: cssColor(COLORS.muted), origin: 0.5
+  text(scene, root, mx + mw / 2, my + mh - 30, scene.coarse ? 'Tap a plan to march' : 'Click a plan or press 1, 2 or 3', {
+    fontSize: '11px', color: cssColor(COLORS.muted), origin: 0.5
   });
 }
 
@@ -294,8 +303,11 @@ function renderReport(scene, root, modal, uiW, designH) {
 
   const resultText = report.winner === 'left' ? 'VICTORY' : report.winner === 'right' ? 'DEFEAT' : 'DRAW';
   const resultColor = report.winner === 'left' ? COLORS.goldLight : report.winner === 'right' ? COLORS.red : COLORS.muted;
-  text(scene, root, mx + 20, my + 62, resultText, {
-    fontFamily: FONT_DISPLAY, fontSize: '24px', fontStyle: '700', color: cssColor(resultColor)
+  const sealX = mx + mw - 53;
+  shine(scene,root,sealX,my+55,95,95,resultColor,0.4);
+  icon(scene,root,sealX,my+55, report.winner === 'left' ? 'trophy' : report.winner === 'right' ? 'skull' : 'scale',39,resultColor);
+  text(scene, root, mx + 20, my + 58, resultText, {
+    fontFamily: FONT_DISPLAY, fontSize: '27px', fontStyle: '700', color: cssColor(resultColor)
   });
 
   const damageLine = `Damage dealt ${report.rivalDamage} · Damage taken ${report.playerDamage}${report.rivalEliminated ? ' · Rival eliminated' : ''}`;
@@ -322,9 +334,10 @@ function renderReport(scene, root, modal, uiW, designH) {
   });
   const logLines = report.log.slice(-8);
   const logText = (report.log.length > 8 ? '…\n' : '') + (logLines.length ? logLines.join('\n') : 'The campaign was decided before blows were exchanged.');
-  text(scene, root, mx + 26, my + 148, logText, {
-    fontSize: '8px', color: cssColor(COLORS.muted), wordWrap: mw - 52, lineSpacing: -1
+  const log = text(scene, root, mx + 26, my + 148, logText, {
+    fontSize: '10px', color: cssColor(COLORS.muted), wordWrap: mw - 52, lineSpacing: 1
   });
+  if (log.height > 152) log.setScale(152 / log.height);
 
   text(scene, root, mx + 20, my + 318, 'ELSEWHERE', {
     fontSize: '7px', fontStyle: '700', color: cssColor(COLORS.gold)
@@ -333,7 +346,7 @@ function renderReport(scene, root, modal, uiW, designH) {
     fill: 0x0c121d, stroke: 0x2a364a, radius: 8
   });
   text(scene, root, mx + 26, my + 338, report.world.length ? report.world.join('\n') : 'No other campaigns this round.', {
-    fontSize: '8px', color: cssColor(COLORS.muted), wordWrap: mw - 52, lineSpacing: -1
+    fontSize: '10px', color: cssColor(COLORS.muted), wordWrap: mw - 52, lineSpacing: 1
   });
 
   continueButton(scene, root, mx + mw / 2, my + 470, () => scene.reportContinue(), report.over ? 'trophy' : 'arrow-right');
@@ -349,6 +362,9 @@ function renderGameOver(scene, root, modal, uiW, designH) {
   });
 
   const victory = game.result === 'victory';
+  shine(scene,root,mx+mw-55,my+63,95,95,victory?COLORS.gold:COLORS.red,0.4);
+  if (victory) root.add(scene.add.image(mx+mw-55,my+63,'regalia').setDisplaySize(64,41));
+  else icon(scene,root,mx+mw-55,my+63,'skull',38,COLORS.red);
   text(scene, root, mx + 20, my + 54, victory ? 'VICTORY' : 'DEFEAT', {
     fontFamily: FONT_DISPLAY, fontSize: '34px', fontStyle: '700',
     color: cssColor(victory ? COLORS.goldLight : COLORS.red)
