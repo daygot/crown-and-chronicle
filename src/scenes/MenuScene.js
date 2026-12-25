@@ -1,3 +1,4 @@
+import { KingdomSession } from '../ui/kingdoms.js';
 import { LEADERS, CALLINGS } from '../data/cards.js';
 import { registerIcons } from '../icons.js';
 import { ICON_NAMES, registerPortraits } from '../sprites/portraits.js';
@@ -30,7 +31,7 @@ export class MenuScene extends Phaser.Scene {
     this.layout();
     if (cloud) {
       const refresh = () => {
-        if (!document.hidden && !this.starting && this.replacing == null) this.refreshSlot();
+        if (!document.hidden && !this.room && !this.starting && this.replacing == null) this.refreshSlot();
       };
       document.addEventListener('visibilitychange', refresh);
       window.addEventListener('online', refresh);
@@ -73,7 +74,8 @@ export class MenuScene extends Phaser.Scene {
     root.removeAll(true);
     const wide = width / height >= 1.04 || width >= 810;
     const footer = cloud ? 25 : 0;
-    const h = (wide ? 770 : 828) + (this.saved ? 52 : 0) + footer;
+    const extra = cloud && !wide ? 49 : 0;
+    const h = extra + (wide ? 770 : 828) + (this.saved ? 52 : 0) + footer;
     const scale = Math.max(0.01, Math.min((height - 14) / h, (width - 20) / (wide ? 874 : 345), 1.65));
     const w = Math.min((width - 20) / scale, wide ? 1000 : 490);
     const cx = w / 2;
@@ -100,21 +102,30 @@ export class MenuScene extends Phaser.Scene {
     for (const endless of [false, true]) {
       const active = endless === this.endless;
       button(this, root, {
-        x: cx + (endless ? 1 : -1) * 79, y: modeY, w: 150, h: 41,
+        x: cx - (cloud && wide ? 94 : 0) + (endless ? 1 : -1) * 79, y: modeY, w: 150, h: 41,
         iconName: endless ? 'flag' : 'crown', label: endless ? 'Endless' : 'Classic',
         textColor: active ? COLORS.goldLight : COLORS.muted, selected: active,
         fill: active ? 0x493017 : COLORS.panelDark, onClick: () => this.mode(endless)
       });
     }
+    if (cloud) button(this, root, {
+      x: wide ? cx + 158 : cx, y: modeY + extra, w: wide ? 182 : 308, h: 41,
+      label: 'Rival Kingdoms', iconName: 'swords', fontSize: 13,
+      fill: 0x25284d, textColor: COLORS.goldLight, stroke: 0x9f885a,
+      onClick: () => {
+        if (this.checking || this.starting || this.room) return;
+        this.room = new KingdomSession(this, cloud.owner);
+      }
+    });
     const description = this.endless ? 'Rebuild each chapter with one Legend and lasting Legacies.'
       : 'Defeat three rivals to win the crown.';
-    text(this, root, cx, modeY + 40, description, {
+    text(this, root, cx, modeY + extra + 40, description, {
       fontSize: '11px', origin: 0.5, strokeThickness: 3, align: 'center', wordWrap: w - 8
     });
     this.cards = this.leaders.map((leader,i)=>{
       const cw = wide ? (w-48)/3 : w, ch = wide ? 436 : 175;
       const x = wide ? cw/2 + i*(cw+24) : cx;
-      const y = wide ? 484 : 305+i*187;
+      const y = wide ? 484 : 305+extra+i*187;
       const card = this.add.container(x,y);
       root.add(card);
       this.leaderCard(card,leader,i,cw,ch,wide);

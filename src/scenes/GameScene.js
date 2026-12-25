@@ -21,8 +21,8 @@ import { burst, chapter, shine } from '../ui/effects.js';
 import { haptic } from '../haptics.js';
 
 export class GameScene extends Phaser.Scene {
-  constructor() {
-    super('Game');
+  constructor(key = 'Game') {
+    super(key);
   }
 
   init(data) {
@@ -93,9 +93,10 @@ export class GameScene extends Phaser.Scene {
     const { width, height } = this.scale.gameSize;
     if (width < 12 || height < 40) return;
     this.setField(true);
-    this.uiScale = Math.min(1.6, (height - (this.coarse ? 36 : 12)) / this.designH, (width - 10) / 356);
+    const inset = this.topInset || 0;
+    this.uiScale = Math.min(1.6, (height - inset - (this.coarse ? 36 : 12)) / this.designH, (width - 10) / 356);
     this.uiW = Math.min((width - 10) / this.uiScale, 860);
-    this.root.setPosition((width - this.uiW * this.uiScale) / 2, (height - this.designH * this.uiScale) / 2);
+    this.root.setPosition((width - this.uiW * this.uiScale) / 2, (height + inset - this.designH * this.uiScale) / 2);
     this.root.setScale(this.uiScale);
     this.render();
   }

@@ -121,7 +121,7 @@ export function beginNextChapter(game, uid, legacy) {
   return true;
 }
 
-function createPlayer(leaderId) {
+export function createPlayer(leaderId) {
   return {
     leaderId,
     stability: START_STABILITY,
@@ -162,7 +162,7 @@ export function startPlayerTurn(game) {
   if (p.frozen) {
     p.frozen = false;
   } else {
-    p.shop = rollCourt(p.era, courtSlots(p.era), game.dynasty?.legacies);
+    p.shop = nextOffers(game);
     p.edictOffer = p.era >= 2 ? rollEdict(p.era) : null;
   }
 
@@ -217,6 +217,12 @@ export function getUpcomingTurningPoint(game) {
 }
 
 // ── Shop / recruitment ──────────────────────────────────────────────────────
+
+function nextOffers(game) {
+  const { era } = game.player;
+  if (game.market) return game.market.deal(era, courtSlots(era));
+  return rollCourt(era, courtSlots(era), game.dynasty?.legacies);
+}
 
 export function rollCourt(era, count, bonuses) {
   const current = FIGURES.filter((figure) => figure.era === era);
@@ -285,7 +291,7 @@ export function refreshCourt(game) {
     p.authority -= 1;
   }
   p.refreshUsedThisTurn += 1;
-  p.shop = rollCourt(p.era, courtSlots(p.era), game.dynasty?.legacies);
+  p.shop = nextOffers(game);
   p.frozen = false;
   return { ok: true, cost: free ? 0 : 1 };
 }
@@ -327,7 +333,7 @@ export function buyFigure(game, shopIndex) {
       game.pendingDiscovers = game.pendingDiscovers || [];
       game.pendingDiscovers.push({
         source: triple.name,
-        choices: discoverChoices(triple.era)
+        choices: game.market ? game.market.discover(triple.era) : discoverChoices(triple.era)
       });
     }
   }
@@ -352,7 +358,7 @@ export function chooseDiscover(game, cardId) {
     for (const triple of triples) {
       game.pendingDiscovers.push({
         source: triple.name,
-        choices: discoverChoices(triple.era)
+        choices: game.market ? game.market.discover(triple.era) : discoverChoices(triple.era)
       });
     }
   }
@@ -414,7 +420,7 @@ export function ascend(game) {
   p.ascendDiscount = 0;
   p.frozen = false;
 
-  p.shop = rollCourt(p.era, courtSlots(p.era), game.dynasty?.legacies);
+  p.shop = nextOffers(game);
   p.edictOffer = p.era >= 2 ? rollEdict(p.era) : null;
 
   let authorityGain = 0;
@@ -450,7 +456,8 @@ export function edictCost(game, edict, opts = {}) {
 export function canCastEdict(game, edict) {
   if (!edict) return false;
   const p = game.player;
-  if (edict.id === 'memoirs') return p.chronicle.length > 0 && p.board.length < MAX_BOARD;
+  if (edict.id === 'memoirs') return p.chronicle.length > 0 && p.board.length < MAX_BOARD &&
+    (!game.market || game.market.available(p.chronicle.at(-1).cardId));
   if (edict.id === 'the_long_march') return p.board.length > 0;
   if (edict.id === 'mobilization' || edict.id === 'borrowed_arrows' || edict.id === 'grand_embassy') {
     return p.board.length > 0;
@@ -545,7 +552,7 @@ function castEdictInternal(game, edict) {
         for (const triple of triples) {
           game.pendingDiscovers.push({
             source: triple.name,
-            choices: discoverChoices(triple.era)
+            choices: game.market ? game.market.discover(triple.era) : discoverChoices(triple.era)
           });
         }
       }
@@ -801,7 +808,7 @@ export function resolveRound(game, setup, playerPlan) {
   return report;
 }
 
-function awardRenownByUid(board, uid, game, side) {
+export function awardRenownByUid(board, uid, game, side) {
   const figure = board.find((entry) => entry.uid === uid);
   if (!figure) return null;
   if (figure.legend) {
@@ -828,7 +835,7 @@ export function makeLegend(figure) {
   figure.hp = card.hp * 2 + bonusHp;
 }
 
-function applyPermanentBuffs(board, buffs) {
+export function applyPermanentBuffs(board, buffs) {
   for (const buff of buffs || []) {
     const figure = board.find((entry) => entry.uid === buff.uid);
     if (!figure) continue;
@@ -837,7 +844,7 @@ function applyPermanentBuffs(board, buffs) {
   }
 }
 
-function counterPlan(plan) {
+export function counterPlan(plan) {
   if (plan === 'vanguard') return 'phalanx';
   if (plan === 'phalanx') return 'envelopment';
   return 'vanguard';
@@ -874,7 +881,7 @@ function aiPickFigure(era) {
   return pickRandom(lower.length > 0 ? lower : current);
 }
 
-function pickAiPlan(ai, enemyBoard) {
+export function pickAiPlan(ai, enemyBoard) {
   const ownAtk = ai.board.reduce((sum, figure) => sum + figure.atk, 0);
   const enemyHp = enemyBoard.reduce((sum, figure) => sum + figure.hp, 0);
   if (ownAtk >= enemyHp * 0.8) return 'vanguard';
@@ -952,6 +959,7 @@ export function combineTriples(board) {
       const bonusHp = copies.reduce((sum, figure) => sum + (figure.hp - card.hp), 0);
       const legend = {
         ...copies[0],
+        copies: 3,
         legend: true,
         renown: 0,
         atk: card.atk * 2 + bonusAtk,

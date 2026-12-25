@@ -1,3 +1,4 @@
+import { rooms } from './rooms.js';
 // Generated at build time from the game's public files.
 const assets = /* GAME_ASSETS */ {};
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -54,6 +55,7 @@ export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
     const owner = encodeURIComponent(request.headers.get('oai-authenticated-user-id') || '');
+    if (pathname === '/api/room') return rooms(request, env.DB, owner);
     if (pathname === '/api/dynasty') {
       try { return await dynasty(request, env.BUCKET, owner); }
       catch { return json({ error: 'Cloud storage unavailable' }, 503); }

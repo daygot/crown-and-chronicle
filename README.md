@@ -8,6 +8,17 @@ Open the game preview or run `python3 -m http.server 8000` from the repository r
 
 Choose **Classic** for a single contest against three rivals or **Endless** for an ongoing dynasty. Then choose your leader.
 
+## Rival Kingdoms
+
+On the hosted site choose **Rival Kingdoms → Create a room**. Share the six-character code with up to three people who already have site access. Use separate signed-in accounts. Each player selects a different leader. Start when everyone is in the lobby. AI fills empty seats, including all three for solo practice.
+
+- **Shop together.** Each figure starts with 15, 10, 8, 6, 5 or 4 copies in Eras 1 through 6 respectively. Select **Shared pool** to see copies still available. Shops and pending Discoveries reserve copies. Refreshing, releasing offers, selling and elimination put copies back. Freezing keeps offers reserved. A triple holds three copies. A Legend earned through Renown holds one.
+- **Prepare for 60 seconds.** Scout the rival Courts, then tap the swords and lock a secret Battle Plan. The round starts early once everyone is ready. If time expires the AI completes unfinished orders, including those of disconnected players. Sun Tzu gives eight seconds to react to a locked plan unless Machiavelli blocks the reveal.
+- **Watch the campaign.** Both battles resolve on the server. Skip the animation to see results or replay either fight. Three survivors rotate a bye, then the final two fight head to head. Eliminated players can spectate.
+- **Rejoin.** Use the same account and room code. The most recent code is remembered in this browser. After six hours without an update the room expires. Room state is independent of the Endless save.
+
+The Worker handles `/api/room` with a D1 binding named `DB`. Apply the ordered SQL files under `drizzle/` before serving. The local preview uses in-memory SQLite under Node 24. The static Python server supports only single-player modes. Multiplayer clients poll for changes, and the first authenticated player request after a deadline advances that phase. Without anyone connected, the room waits for a returning player.
+
 ## Endless mode
 
 Each time you defeat all three rivals, you can retire undefeated or begin another chapter.
@@ -36,7 +47,7 @@ If the connection drops, keep playing on the original device while browser stora
 
 ### Hosting and development
 
-Use Node 22.7+ to run `npm run build` followed by `npm run validate`. The worker in `dist/server/index.js` serves the game and handles `/api/dynasty`. It requires a private authenticated site that supplies the trusted `oai-authenticated-user-id` header and an R2 binding named `BUCKET`. Only use a gateway that strips any client-supplied identity header and sets it from the authenticated session. Keep the worker behind that gateway.
+Use Node 24 to run `npm run build` followed by `npm run validate`. The worker in `dist/server/index.js` serves the game and handles `/api/dynasty`. It requires a private authenticated site that supplies the trusted `oai-authenticated-user-id` header and an R2 binding named `BUCKET`. Only use a gateway that strips any client-supplied identity header and sets it from the authenticated session. Keep the worker behind that gateway.
 
 For a local demo after building, run `npm run dev`. This deliberately uses one fake player and temporary in-memory storage. Never expose the development server as a shared game.
 
@@ -104,4 +115,4 @@ Hover for details, or hold an action icon on touch to preview it without spendin
 
 ## Tests
 
-Run `node --test tests/*.test.mjs` with Node 22.7+ from the repository root. The tests exercise the engine, scene transitions and browser save handling, including simulated cross-device handoffs and conflicting writes against an in-memory bucket.
+Run `node --test tests/*.test.mjs` with Node 24 from the repository root. The tests exercise the engine, scene transitions and browser save handling, including simulated cross-device handoffs and conflicting writes against an in-memory bucket.

@@ -1,6 +1,7 @@
 // Entry point: the Phaser game configuration and nothing else. Gameplay lives
 // in scenes under src/scenes/.
 
+import { KingdomsScene } from './scenes/KingdomsScene.js';
 import { MenuScene } from './scenes/MenuScene.js';
 import { GameScene } from './scenes/GameScene.js';
 import { BattleScene } from './scenes/BattleScene.js';
@@ -38,5 +39,5 @@ window.game = new Phaser.Game({
     activePointers: 3
   },
 
-  scene: [MenuScene, GameScene, BattleScene]
+  scene: [MenuScene, GameScene, KingdomsScene, BattleScene]
 });

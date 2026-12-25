@@ -43,6 +43,11 @@ export class BattleScene extends Phaser.Scene {
   finish() {
     if (this.done) return;
     this.done = true;
+    if (this.campaign.session) {
+      this.campaign.session.stopBattle();
+      this.campaign.session.display();
+      return;
+    }
     this.scene.start('Game', this.campaign);
   }
 
@@ -245,7 +250,15 @@ export class BattleScene extends Phaser.Scene {
   outcome() {
     if (this.reduced) return this.finish();
     const {winner,damage}=this.report;
-    const won=winner==='left', draw=winner==='draw';
+    const session = this.campaign.session;
+    const left = !session || session.data.run.player.leaderId === this.report.playerLeaderId;
+    const won=winner===(left?'left':'right'), draw=winner==='draw';
+    if (session && ![this.report.playerLeaderId,this.report.rivalLeaderId].includes(session.data.run.player.leaderId)) {
+      const id = winner === 'left' ? this.report.playerLeaderId : this.report.rivalLeaderId;
+      chapter(this,this.fx,this.w/2,this.h*0.44,Math.min(this.w,660),draw?'NO DAMAGE':damage+' DAMAGE',
+        draw?'Stalemate':leaderById(id).name+' wins',draw?'scale':'trophy',COLORS.goldLight);
+      return this.wait(1110,()=>this.finish());
+    }
     const color=draw?COLORS.muted:won?COLORS.goldLight:COLORS.red;
     chapter(this,this.fx,this.w/2,this.h*0.44,Math.min(this.w,660),draw?'NO DAMAGE':`${damage} DAMAGE ${won?'DEALT':'TAKEN'}`,
       draw?'Stalemate':won?'Victory':'Defeat',draw?'scale':won?'trophy':'skull',color);

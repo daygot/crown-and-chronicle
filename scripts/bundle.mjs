@@ -18,9 +18,28 @@ for (const path of paths.sort()) {
   const type = types[extname(path)];
   assets['/' + path] = [type, readFileSync(file, type === 'image/png' ? 'base64' : 'utf8')];
 }
-const worker = readFileSync('worker/index.js', 'utf8');
+// The host accepts a single ESM worker. Wrap our dependency-free named
+// exports in module scopes so browser and server run the same rules.
+const modules = new Map();
+function bundle(path) {
+  if (modules.has(path)) return modules.get(path).name;
+  const file = path.startsWith('src/') ? join(root, path) : path;
+  const source = readFileSync(file, 'utf8').replace(/^import\s*\{([^}]+)\}\s*from '([^']+)';/gm,
+    (_, names, target) => 'const {' + names + '} = ' + bundle(join(path, '..', target)) + ';');
+  const name = 'module' + modules.size;
+  const names = Array.from(source.matchAll(/^export (?:async )?(?:function|const) (\w+)/gm), m => m[1]);
+  const code = path === 'worker/index.js' ? source :
+    'const ' + name + ' = (() => {\n' + source.replace(/^export /gm, '') + '\nreturn {' + names.join(',') + '};\n})();';
+  modules.set(path, { name, code });
+  return name;
+}
+bundle('worker/index.js');
+const worker = [...modules.values()].map(m => m.code).join('\n');
 mkdirSync('dist/server', { recursive: true });
 writeFileSync('dist/server/index.js', worker.replace('/* GAME_ASSETS */ {}', () => JSON.stringify(assets)));
+mkdirSync('dist/drizzle', { recursive: true });
+for (const name of readdirSync('drizzle').filter(n => n.endsWith('.sql')))
+  copyFileSync('drizzle/' + name, 'dist/drizzle/' + name);
 if (existsSync('.openai/hosting.json')) {
   mkdirSync('dist/.openai', { recursive: true });
   copyFileSync('.openai/hosting.json', 'dist/.openai/hosting.json');
