@@ -1,0 +1,454 @@
+// Modal dialogs for the game scene: Battle Plans, discoveries, reports, and info.
+
+import { CALLINGS, leaderById } from '../data/cards.js';
+import {
+  panel, text, icon, button, drawCard, COLORS, FONT_DISPLAY, cssColor
+} from './widgets.js';
+
+export function renderModal(scene, root, modal, uiW, designH) {
+  const overlay = scene.add.rectangle(uiW / 2, designH / 2, uiW, designH, 0x05070d, 0.84);
+  overlay.setInteractive();
+  root.add(overlay);
+
+  if (modal.type === 'battlePlan') return renderBattlePlan(scene, root, modal, uiW, designH);
+  if (modal.type === 'discover') return renderDiscover(scene, root, modal, uiW, designH);
+  if (modal.type === 'zhuge') return renderZhuge(scene, root, modal, uiW, designH);
+  if (modal.type === 'report') return renderReport(scene, root, modal, uiW, designH);
+  if (modal.type === 'gameOver') return renderGameOver(scene, root, modal, uiW, designH);
+  if (modal.type === 'rival') return renderRival(scene, root, modal, uiW, designH);
+  if (modal.type === 'help') return renderHelp(scene, root, modal, uiW, designH);
+}
+
+function frame(scene, root, uiW, designH, mh, maxW = 480, stroke = COLORS.goldDark) {
+  const mw = Math.min(uiW - 24, maxW);
+  const mx = (uiW - mw) / 2;
+  const my = (designH - mh) / 2;
+  panel(scene, root, mx, my, mw, mh, {
+    fill: COLORS.panelLight,
+    stroke,
+    strokeWidth: 1,
+    radius: 14,
+    shadow: true,
+    shadowAlpha: 0.45
+  });
+  const line = scene.add.graphics();
+  line.lineStyle(1, COLORS.goldDark, 0.55);
+  line.lineBetween(mx + 18, my + 46, mx + mw - 18, my + 46);
+  root.add(line);
+  return { mx, my, mw, mh };
+}
+
+function closeButton(scene, root, x, y) {
+  button(scene, root, {
+    x, y, w: 34, h: 34, iconName: 'x', iconColor: COLORS.muted,
+    fill: COLORS.panelDark, stroke: COLORS.faint,
+    onClick: () => scene.closeModal()
+  });
+}
+
+function continueButton(scene, root, cx, y, onClick, iconName = 'arrow-right') {
+  button(scene, root, {
+    x: cx, y, w: 78, h: 42, iconName, iconColor: COLORS.goldLight,
+    fill: 0x3a2f18, stroke: COLORS.gold,
+    onClick
+  });
+  text(scene, root, cx, y + 29, scene.coarse ? 'Tap the arrow' : 'Enter', {
+    fontSize: '8px', color: cssColor(COLORS.muted), origin: 0.5
+  });
+}
+
+function rowHit(scene, root, x, y, w, h, onClick) {
+  const hit = scene.add.rectangle(x, y, w, h, 0x000000, 0.001);
+  hit.setInteractive({ useHandCursor: true });
+  hit.on('pointerdown', onClick);
+  root.add(hit);
+  return hit;
+}
+
+function planName(plan) {
+  if (plan === 'vanguard') return 'Vanguard';
+  if (plan === 'phalanx') return 'Phalanx';
+  return 'Envelopment';
+}
+
+function vanguardBonus(game) {
+  let bonus = 2;
+  if (game.player.leaderId === 'napoleon') bonus = Math.max(bonus, 3);
+  for (const figure of game.player.board) {
+    if (figure.cardId === 'charlemagne') bonus = Math.max(bonus, figure.legend ? 8 : 4);
+  }
+  return bonus;
+}
+
+function renderBattlePlan(scene, root, modal, uiW, designH) {
+  const setup = modal.setup;
+  const rival = setup.rival;
+  const mh = 440;
+  const { mx, my, mw } = frame(scene, root, uiW, designH, mh, 500);
+
+  text(scene, root, mx + 20, my + 16, 'CHOOSE A BATTLE PLAN', {
+    fontFamily: FONT_DISPLAY, fontSize: '17px', fontStyle: '700', color: cssColor(COLORS.goldLight)
+  });
+  text(scene, root, mx + 20, my + 40, `Round ${scene.run.round} · You vs ${rival.name} · Stability ${rival.stability}`, {
+    fontSize: '9px', color: cssColor(COLORS.muted)
+  });
+
+  text(scene, root, mx + 20, my + 64, 'RIVAL COURT', {
+    fontSize: '7px', fontStyle: '700', color: cssColor(COLORS.gold)
+  });
+
+  const miniW = 26;
+  const miniH = 36;
+  const gap = 3;
+  const n = rival.board.length;
+  const total = n * miniW + Math.max(0, n - 1) * gap;
+  let cardX = mx + (mw - total) / 2 + miniW / 2;
+  for (const figure of rival.board) {
+    drawCard(scene, root, {
+      cx: cardX, cy: my + 88, w: miniW, h: miniH, figure, mini: true
+    });
+    cardX += miniW + gap;
+  }
+
+  let insight = 'Plans are revealed together. Choose carefully.';
+  if (setup.insight) insight = `Sun Tzu's insight: the rival plans ${planName(setup.insight)}.`;
+  else if (setup.playerHasSunTzu && setup.rivalHasMachiavelli) insight = 'Machiavelli hides the rival’s Battle Plan.';
+  else if (setup.aiWillCounter) insight = 'The rival has Sun Tzu and will adapt after you choose.';
+  else if (setup.rivalHasSunTzu && setup.playerHasMachiavelli) insight = 'Machiavelli hides your plan; the rival’s Sun Tzu cannot read it.';
+
+  panel(scene, root, mx + 16, my + 112, mw - 32, 28, {
+    fill: COLORS.panelDark, stroke: 0x33445f, radius: 8
+  });
+  text(scene, root, mx + 24, my + 119, insight, {
+    fontSize: '8.5px', color: cssColor(setup.insight ? COLORS.goldLight : COLORS.muted),
+    wordWrap: mw - 48, lineSpacing: -1
+  });
+
+  text(scene, root, mx + 20, my + 148, 'BATTLE PLANS', {
+    fontSize: '7px', fontStyle: '700', color: cssColor(COLORS.gold)
+  });
+
+  const plans = [
+    {
+      id: 'vanguard', name: 'Vanguard', icon: 'swords', color: 0xc94b4b, light: 0xff9a8a,
+      desc: `Your leftmost figure gains +${vanguardBonus(scene.run)} Attack.`
+    },
+    {
+      id: 'phalanx', name: 'Phalanx', icon: 'shield', color: 0x4f9a8f, light: 0x8ed6c8,
+      desc: 'Your rightmost figure gains Taunt and +3 Health. All your figures gain +1 Health.'
+    },
+    {
+      id: 'envelopment', name: 'Envelopment', icon: 'target', color: 0x6d72c9, light: 0xa9adff,
+      desc: 'Your first attack targets the lowest-Health enemy (ties: leftmost), ignoring Taunt.'
+    }
+  ];
+
+  let y = my + 162;
+  plans.forEach((plan, index) => {
+    const rowX = mx + 16;
+    const rowW = mw - 32;
+    panel(scene, root, rowX, y, rowW, 66, {
+      fill: COLORS.panelDark, stroke: plan.color, radius: 10
+    });
+    icon(scene, root, rowX + 24, y + 33, plan.icon, 24, plan.light);
+    text(scene, root, rowX + 46, y + 8, plan.name, {
+      fontSize: '12px', fontStyle: '700', color: cssColor(plan.light)
+    });
+    text(scene, root, rowX + 46, y + 26, plan.desc, {
+      fontSize: '8.5px', color: cssColor(COLORS.ink),
+      wordWrap: rowW - 70, lineSpacing: -1
+    });
+    const badge = scene.add.circle(rowX + rowW - 18, y + 18, 10, 0x0d1420, 1);
+    badge.setStrokeStyle(1, plan.color, 1);
+    root.add(badge);
+    text(scene, root, rowX + rowW - 18, y + 18, `${index + 1}`, {
+      fontSize: '10px', fontStyle: '700', color: cssColor(COLORS.ink), origin: 0.5
+    });
+    rowHit(scene, root, rowX + rowW / 2, y + 33, rowW, 66, () => scene.choosePlan(plan.id));
+    y += 72;
+  });
+
+  text(scene, root, mx + mw / 2, my + mh - 18, 'Press 1, 2, or 3 — or tap a plan', {
+    fontSize: '8px', color: cssColor(COLORS.muted), origin: 0.5
+  });
+}
+
+function renderDiscover(scene, root, modal, uiW, designH) {
+  const pending = scene.run.pendingDiscovers[0];
+  if (!pending) return;
+  const mh = 380;
+  const { mx, my, mw } = frame(scene, root, uiW, designH, mh, 500);
+
+  text(scene, root, mx + 20, my + 16, 'LEGACY DISCOVERED', {
+    fontFamily: FONT_DISPLAY, fontSize: '17px', fontStyle: '700', color: cssColor(COLORS.goldLight)
+  });
+  text(scene, root, mx + 20, my + 40, `Three copies of ${pending.source} became a Legend. Choose a figure for your Court.`, {
+    fontSize: '9px', color: cssColor(COLORS.muted), wordWrap: mw - 40
+  });
+
+  let y = my + 68;
+  pending.choices.forEach((choice, index) => {
+    const rowX = mx + 16;
+    const rowW = mw - 32;
+    const primary = CALLINGS[choice.callings[0]] || CALLINGS.sage;
+    panel(scene, root, rowX, y, rowW, 82, {
+      fill: COLORS.panelDark, stroke: primary.color, radius: 10
+    });
+    if (scene.textures.exists(`portrait-${choice.id}`)) {
+      const img = scene.add.image(rowX + 32, y + 41, `portrait-${choice.id}`).setDisplaySize(52, 52);
+      root.add(img);
+    }
+    text(scene, root, rowX + 66, y + 8, choice.name, {
+      fontSize: '11px', fontStyle: '700', color: cssColor(COLORS.ink)
+    });
+    text(scene, root, rowX + 66, y + 24, `Era ${choice.era} · ${choice.atk}/${choice.hp} · ${choice.callings.map((c) => CALLINGS[c]?.name).join(' / ')}`, {
+      fontSize: '8px', color: cssColor(primary.light)
+    });
+    text(scene, root, rowX + 66, y + 38, choice.text, {
+      fontSize: '8px', color: cssColor(COLORS.muted), wordWrap: rowW - 78, lineSpacing: -1
+    });
+    const badge = scene.add.circle(rowX + rowW - 18, y + 18, 10, 0x0d1420, 1);
+    badge.setStrokeStyle(1, COLORS.gold, 1);
+    root.add(badge);
+    text(scene, root, rowX + rowW - 18, y + 18, `${index + 1}`, {
+      fontSize: '10px', fontStyle: '700', color: cssColor(COLORS.goldLight), origin: 0.5
+    });
+    rowHit(scene, root, rowX + rowW / 2, y + 41, rowW, 82, () => scene.chooseDiscoverCard(choice.id));
+    y += 88;
+  });
+
+  text(scene, root, mx + mw / 2, my + mh - 18, 'Press 1, 2, or 3 — or tap a figure', {
+    fontSize: '8px', color: cssColor(COLORS.muted), origin: 0.5
+  });
+}
+
+function renderZhuge(scene, root, modal, uiW, designH) {
+  const mh = 380;
+  const { mx, my, mw } = frame(scene, root, uiW, designH, mh, 500);
+  closeButton(scene, root, mx + mw - 26, my + 24);
+
+  text(scene, root, mx + 20, my + 16, 'ZHUGE LIANG’S DECREE', {
+    fontFamily: FONT_DISPLAY, fontSize: '16px', fontStyle: '700', color: cssColor(COLORS.goldLight)
+  });
+  text(scene, root, mx + 20, my + 40, 'Decree costs 1 Authority. Choose one Edict to cast; its reduced cost is shown.', {
+    fontSize: '8.5px', color: cssColor(COLORS.muted), wordWrap: mw - 40
+  });
+
+  const p = scene.run.player;
+  let y = my + 68;
+  modal.choices.forEach((choice, index) => {
+    const rowX = mx + 16;
+    const rowW = mw - 32;
+    const affordable = p.authority >= 1 + choice.cost;
+    const enabled = choice.legal && affordable;
+    panel(scene, root, rowX, y, rowW, 82, {
+      fill: enabled ? COLORS.panelDark : 0x0d131e,
+      stroke: enabled ? 0x6d72c9 : 0x2b3446, radius: 10
+    });
+    icon(scene, root, rowX + 26, y + 41, 'scroll-text', 22, enabled ? COLORS.purple : COLORS.faint);
+    text(scene, root, rowX + 48, y + 8, choice.edict.name, {
+      fontSize: '11px', fontStyle: '700', color: cssColor(enabled ? COLORS.ink : COLORS.faint)
+    });
+    const costText = `${choice.cost} Authority`;
+    text(scene, root, rowX + rowW - 34, y + 10, costText, {
+      fontSize: '8px', fontStyle: '700', color: cssColor(enabled ? COLORS.goldLight : COLORS.faint),
+      origin: { x: 1, y: 0 }
+    });
+    text(scene, root, rowX + 48, y + 26, choice.edict.text, {
+      fontSize: '8px', color: cssColor(enabled ? COLORS.muted : COLORS.faint),
+      wordWrap: rowW - 64, lineSpacing: -1
+    });
+    if (!enabled) {
+      text(scene, root, rowX + 48, y + 62, !choice.legal ? 'No legal target right now.' : 'Not enough Authority.', {
+        fontSize: '7.5px', color: cssColor(COLORS.red)
+      });
+    }
+    const badge = scene.add.circle(rowX + rowW - 18, y + 18, 10, 0x0d1420, 1);
+    badge.setStrokeStyle(1, enabled ? COLORS.gold : COLORS.faint, 1);
+    root.add(badge);
+    text(scene, root, rowX + rowW - 18, y + 18, `${index + 1}`, {
+      fontSize: '10px', fontStyle: '700', color: cssColor(enabled ? COLORS.goldLight : COLORS.faint), origin: 0.5
+    });
+    if (enabled) {
+      rowHit(scene, root, rowX + rowW / 2, y + 41, rowW, 82, () => scene.chooseZhuge(choice));
+    }
+    y += 88;
+  });
+
+  text(scene, root, mx + mw / 2, my + mh - 18, 'Press 1, 2, or 3 — Esc cancels', {
+    fontSize: '8px', color: cssColor(COLORS.muted), origin: 0.5
+  });
+}
+
+function renderReport(scene, root, modal, uiW, designH) {
+  const report = modal.report;
+  const mh = 540;
+  const { mx, my, mw } = frame(scene, root, uiW, designH, mh, 540);
+
+  text(scene, root, mx + 20, my + 16, 'CAMPAIGN REPORT', {
+    fontFamily: FONT_DISPLAY, fontSize: '17px', fontStyle: '700', color: cssColor(COLORS.goldLight)
+  });
+  text(scene, root, mx + 20, my + 40, `Round ${report.round} · You vs ${report.rivalName}`, {
+    fontSize: '9px', color: cssColor(COLORS.muted)
+  });
+
+  const resultText = report.winner === 'left' ? 'VICTORY' : report.winner === 'right' ? 'DEFEAT' : 'DRAW';
+  const resultColor = report.winner === 'left' ? COLORS.goldLight : report.winner === 'right' ? COLORS.red : COLORS.muted;
+  text(scene, root, mx + 20, my + 62, resultText, {
+    fontFamily: FONT_DISPLAY, fontSize: '24px', fontStyle: '700', color: cssColor(resultColor)
+  });
+
+  const damageLine = `Damage dealt ${report.rivalDamage} · Damage taken ${report.playerDamage}${report.rivalEliminated ? ' · Rival eliminated' : ''}`;
+  text(scene, root, mx + 20, my + 94, damageLine, {
+    fontSize: '8.5px', color: cssColor(COLORS.ink), wordWrap: mw - 40
+  });
+
+  let renownLine = 'No survivor gained Renown.';
+  if (report.playerRenown) {
+    const r = report.playerRenown;
+    if (r.becameLegend) renownLine = `${r.name} becomes a Legend!`;
+    else if (r.legend) renownLine = `${r.name} grows +1/+1.`;
+    else renownLine = `${r.name} gains Renown (${r.renown}/3).`;
+  }
+  text(scene, root, mx + 20, my + 108, renownLine, {
+    fontSize: '8.5px', color: cssColor(COLORS.goldLight), wordWrap: mw - 40
+  });
+
+  text(scene, root, mx + 20, my + 128, 'CAMPAIGN LOG', {
+    fontSize: '7px', fontStyle: '700', color: cssColor(COLORS.gold)
+  });
+  panel(scene, root, mx + 16, my + 140, mw - 32, 168, {
+    fill: 0x0c121d, stroke: 0x2a364a, radius: 8
+  });
+  const logLines = report.log.slice(-8);
+  const logText = (report.log.length > 8 ? '…\n' : '') + (logLines.length ? logLines.join('\n') : 'The campaign was decided before blows were exchanged.');
+  text(scene, root, mx + 26, my + 148, logText, {
+    fontSize: '8px', color: cssColor(COLORS.muted), wordWrap: mw - 52, lineSpacing: -1
+  });
+
+  text(scene, root, mx + 20, my + 318, 'ELSEWHERE', {
+    fontSize: '7px', fontStyle: '700', color: cssColor(COLORS.gold)
+  });
+  panel(scene, root, mx + 16, my + 330, mw - 32, 74, {
+    fill: 0x0c121d, stroke: 0x2a364a, radius: 8
+  });
+  text(scene, root, mx + 26, my + 338, report.world.length ? report.world.join('\n') : 'No other campaigns this round.', {
+    fontSize: '8px', color: cssColor(COLORS.muted), wordWrap: mw - 52, lineSpacing: -1
+  });
+
+  continueButton(scene, root, mx + mw / 2, my + 470, () => scene.reportContinue(), report.over ? 'trophy' : 'arrow-right');
+}
+
+function renderGameOver(scene, root, modal, uiW, designH) {
+  const game = scene.run;
+  const mh = 390;
+  const { mx, my, mw } = frame(scene, root, uiW, designH, mh, 480, game.result === 'victory' ? COLORS.gold : COLORS.red);
+
+  text(scene, root, mx + 20, my + 16, 'FINAL CHRONICLE', {
+    fontFamily: FONT_DISPLAY, fontSize: '17px', fontStyle: '700', color: cssColor(COLORS.goldLight)
+  });
+
+  const victory = game.result === 'victory';
+  text(scene, root, mx + 20, my + 54, victory ? 'VICTORY' : 'DEFEAT', {
+    fontFamily: FONT_DISPLAY, fontSize: '34px', fontStyle: '700',
+    color: cssColor(victory ? COLORS.goldLight : COLORS.red)
+  });
+  text(scene, root, mx + 20, my + 100, victory
+    ? 'You are the last sovereign standing.'
+    : 'Your dynasty has fallen. The table remembers.', {
+    fontSize: '10px', color: cssColor(COLORS.ink), wordWrap: mw - 40
+  });
+
+  const p = game.player;
+  const lines = [
+    `Rounds survived: ${game.round}`,
+    `Final Stability: ${p.stability}`,
+    `Legends made: ${game.stats.legends}`,
+    `Campaigns won: ${game.stats.battlesWon}`,
+    `Damage dealt: ${game.stats.damageDealt}`
+  ];
+  text(scene, root, mx + 20, my + 134, lines.join('\n'), {
+    fontSize: '10px', color: cssColor(COLORS.ink), lineSpacing: 5
+  });
+
+  text(scene, root, mx + mw / 2, my + 262, 'Play Again', {
+    fontSize: '10px', fontStyle: '700', color: cssColor(COLORS.goldLight), origin: 0.5
+  });
+  continueButton(scene, root, mx + mw / 2, my + 304, () => scene.gameOverRestart(), 'rotate-ccw');
+}
+
+function renderRival(scene, root, modal, uiW, designH) {
+  const rival = scene.run.rivals.find((r) => r.id === modal.rivalId);
+  if (!rival) return;
+  const leader = leaderById(rival.leaderId);
+  const mh = 540;
+  const { mx, my, mw } = frame(scene, root, uiW, designH, mh, 520);
+  closeButton(scene, root, mx + mw - 26, my + 24);
+
+  text(scene, root, mx + 20, my + 16, rival.name.toUpperCase(), {
+    fontFamily: FONT_DISPLAY, fontSize: '16px', fontStyle: '700', color: cssColor(COLORS.goldLight),
+    wordWrap: mw - 64
+  });
+  text(scene, root, mx + 20, my + 38, `${leader.title} · Stability ${rival.stability} · Era ${rival.era}${rival.alive ? '' : ' · Fallen'}`, {
+    fontSize: '8.5px', color: cssColor(COLORS.muted), wordWrap: mw - 40
+  });
+
+  panel(scene, root, mx + 16, my + 58, mw - 32, 44, {
+    fill: COLORS.panelDark, stroke: 0x33445f, radius: 8
+  });
+  text(scene, root, mx + 24, my + 64, `Legacy: ${leader.legacy}`, {
+    fontSize: '8px', color: cssColor(COLORS.ink), wordWrap: mw - 48, lineSpacing: -1
+  });
+
+  text(scene, root, mx + 20, my + 112, `RIVAL COURT · ${rival.board.length}/7`, {
+    fontSize: '7px', fontStyle: '700', color: cssColor(COLORS.gold)
+  });
+
+  let y = my + 126;
+  for (const figure of rival.board) {
+    const primary = CALLINGS[figure.callings[0]] || CALLINGS.sage;
+    panel(scene, root, mx + 16, y, mw - 32, 48, {
+      fill: COLORS.panelDark, stroke: figure.legend ? COLORS.goldLight : primary.color, radius: 8
+    });
+    if (scene.textures.exists(`portrait-${figure.cardId}`)) {
+      const img = scene.add.image(mx + 40, y + 24, `portrait-${figure.cardId}`).setDisplaySize(34, 34);
+      root.add(img);
+    }
+    text(scene, root, mx + 64, y + 5, `${figure.name}${figure.legend ? ' ★' : ''}`, {
+      fontSize: '9px', fontStyle: '700', color: cssColor(COLORS.ink)
+    });
+    text(scene, root, mx + mw - 26, y + 6, `${figure.atk}/${figure.hp}`, {
+      fontSize: '9px', fontStyle: '700', color: cssColor(primary.light), origin: { x: 1, y: 0 }
+    });
+    text(scene, root, mx + 64, y + 20, figure.text, {
+      fontSize: '7.8px', color: cssColor(COLORS.muted), wordWrap: mw - 92, lineSpacing: -1
+    });
+    y += 52;
+  }
+}
+
+function renderHelp(scene, root, modal, uiW, designH) {
+  const mh = 560;
+  const { mx, my, mw } = frame(scene, root, uiW, designH, mh, 560);
+  closeButton(scene, root, mx + mw - 26, my + 24);
+
+  text(scene, root, mx + 20, my + 16, 'HOW TO PLAY', {
+    fontFamily: FONT_DISPLAY, fontSize: '17px', fontStyle: '700', color: cssColor(COLORS.goldLight)
+  });
+
+  const help = [
+    'GOAL — Be the last sovereign standing. Each round you recruit, then fight one rival. Lose all 30 Stability and your dynasty falls.',
+    'AUTHORITY — Your per-turn currency. It rises from 3 to 10. Figures cost 3 (2 during the Age of Revolution), a refresh costs 1, and Edicts cost 1–4.',
+    'ASCEND — Spend Authority to reach the next Era. Higher Eras unlock stronger figures and the Archive. Ascending refreshes the Court for free. The cost falls each round you stay low.',
+    'BATTLE PLANS — Before combat choose Vanguard (leftmost figure gains Attack), Phalanx (rightmost gains Taunt and Health; all gain Health), or Envelopment (first attack snipes the lowest-Health enemy, ignoring Taunt).',
+    'RENOWN — After combat, your highest-Attack survivor gains Renown. At 3 Renown it becomes a Legend: double its printed stats and numbers. Three copies also combine into a Legend and Discover a figure from the next Era.',
+    'EDICTS — From Era 2, the Archive offers one Edict per turn. Buy it to cast immediately. Scribes, Catherines, and Hypatias reward Edict play.',
+    'DECREE — Once per turn, spend 1 Authority to use your Leader’s Decree. Zhuge Liang instead discovers an Edict to cast.',
+    'TURNING POINTS — Shared ages at Rounds 4, 8, and 12 change the rules for everyone for two rounds.',
+    'CONTROLS — Tap cards and icon buttons. Keys: R refresh · F freeze · D decree · A ascend · Space battle · 1–6 select shop · E Archive · B buy/cast · S sell · ←/→ move · Esc clear. Press ? for this page.'
+  ];
+
+  text(scene, root, mx + 20, my + 62, help.join('\n\n'), {
+    fontSize: '8.5px', color: cssColor(COLORS.ink), wordWrap: mw - 40, lineSpacing: -1
+  });
+}
