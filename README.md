@@ -10,6 +10,10 @@ Open the game preview or run `python3 -m http.server 8000` from the repository r
 
 Choose **Classic** for a single contest against three rivals or **Endless** for an ongoing dynasty. Then choose your leader.
 
+## Music
+
+Tap the music note or press **M** to hear the score from the title screen. Choosing a leader also starts playback unless you muted it. **The Gilded Court** plays while you build your army. **Banners at Dawn** takes over during battles and replays. Music pauses when the tab is hidden. Each browser remembers its own mute setting.
+
 ## Rival Kingdoms
 
 On the hosted site choose **Rival Kingdoms → Create a room**. Share the six-character code with up to three people who already have site access. Use separate signed-in accounts. Each player selects a different leader. Start when everyone is in the lobby. AI fills empty seats, including all three for solo practice.
@@ -90,6 +94,7 @@ Hover for details, or hold an action icon on touch to preview it without spendin
 | Browse previous / next battle | Tap the page arrows | `←` / `→` |
 | Watch a battle again | Replay in the report or Chronicle | `P` |
 | Close Chronicle | Tap × | `Esc` / `C` |
+| Toggle music | Music note | `M` |
 | Open Help | `?` at top right | `?` / `H` |
 | Inspect rivals | Select a rival portrait or their formation | `J`, `K`, `L` |
 | Preview status and actions | Hover or hold an icon | `I` cycles through tips |

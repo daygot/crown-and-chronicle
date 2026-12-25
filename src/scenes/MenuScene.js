@@ -1,3 +1,4 @@
+import { musicPosition } from '../music.js';
 import { KingdomSession } from '../ui/kingdoms.js';
 import { LEADERS, CALLINGS } from '../data/cards.js';
 import { registerIcons } from '../icons.js';
@@ -18,6 +19,7 @@ export class MenuScene extends Phaser.Scene {
   }
 
   create() {
+    musicPosition('menu');
     installPaintings(this);
     document.getElementById("opening")?.remove();
     this.starting = false;

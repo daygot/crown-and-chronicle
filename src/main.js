@@ -1,15 +1,19 @@
 // Entry point: the Phaser game configuration and nothing else. Gameplay lives
 // in scenes under src/scenes/.
 
+import { installMusic } from './music.js';
 import { KingdomsScene } from './scenes/KingdomsScene.js';
 import { MenuScene } from './scenes/MenuScene.js';
 import { GameScene } from './scenes/GameScene.js';
 import { BattleScene } from './scenes/BattleScene.js';
 import { themeValue } from './theme.js';
 
+installMusic();
+
 // On window so the running game can be inspected from outside the module graph.
 window.game = new Phaser.Game({
   type: Phaser.AUTO,
+  audio: { noAudio: true }, // The score owns the single Web Audio context.
   parent: 'stage',
   backgroundColor: themeValue('--bg'),
 

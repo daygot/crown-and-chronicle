@@ -1,3 +1,4 @@
+import { musicPosition } from '../music.js';
 // Main single-player table: recruit, ascend, choose a Battle Plan, and fight.
 
 import { MAX_BOARD, CALLINGS, ERA_NAMES } from '../data/cards.js';
@@ -62,10 +63,12 @@ export class GameScene extends Phaser.Scene {
     if (!this.reduced) this.cameras.main.fadeIn(325, 9, 8, 26);
 
     this.scale.on('resize', this.onResize, this);
+    this.events.on('resume', this.layout, this);
     this.input.keyboard.on('keydown', this.onKey, this);
     this.input.keyboard.addCapture([13, 32, 37, 38, 39, 40]);
     this.events.once('shutdown', () => {
       this.scale.off('resize', this.onResize, this);
+      this.events.off('resume', this.layout, this);
       this.input.keyboard.off('keydown', this.onKey, this);
       this.input.keyboard.removeCapture([13, 32, 37, 38, 39, 40]);
       if (this.toastTimer) this.toastTimer.remove();
@@ -116,6 +119,7 @@ export class GameScene extends Phaser.Scene {
     this.info = [];
     this.infoIndex = -1;
     this.pinned = null;
+    musicPosition('court', this);
     this.buildBase();
     this.deal = false;
     initTip(this, this.root, this.uiW, this.designH);

@@ -1,3 +1,4 @@
+import { battleMusic, musicPosition } from '../music.js';
 import { figureById, leaderById } from '../data/cards.js';
 import { backdrop } from '../sprites/landscape.js';
 import { drawGuard } from '../sprites/companies.js';
@@ -15,6 +16,8 @@ export class BattleScene extends Phaser.Scene {
   constructor() { super('Battle'); }
 
   create(data) {
+    battleMusic(true);
+    musicPosition('battle');
     this.campaign = data;
     this.report = data.report;
     this.index = 0;
@@ -30,6 +33,7 @@ export class BattleScene extends Phaser.Scene {
     this.input.keyboard.on('keydown', this.key, this);
     this.scale.on('resize', this.layout, this);
     this.events.once('shutdown', () => {
+      battleMusic(false);
       this.input.off('pointerdown', this.finish, this);
       this.input.keyboard.off('keydown', this.key, this);
       this.scale.off('resize', this.layout, this);

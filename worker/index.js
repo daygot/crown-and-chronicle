@@ -64,7 +64,7 @@ export default {
     if (!Object.hasOwn(assets, path)) return new Response('Not found', { status: 404 });
     const [type, data] = assets[path];
     let body = data;
-    if (type.startsWith('image/')) {
+    if (type.startsWith('image/') || type.startsWith('audio/')) {
       const bytes = atob(data);
       body = new Uint8Array(bytes.length);
       for (let i = 0; i < bytes.length; i++) body[i] = bytes.charCodeAt(i);
