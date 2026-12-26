@@ -24,6 +24,7 @@ export class MenuScene extends Phaser.Scene {
     document.getElementById("opening")?.remove();
     this.starting = false;
     this.endless = false;
+    this.guestLogin = !cloud && document.querySelector('meta[name="guest-login"]')?.content;
     this.saved = loadDynasty();
     this.checking = false;
     this.replacing = null;
@@ -77,8 +78,9 @@ export class MenuScene extends Phaser.Scene {
     const root = this.root;
     root.removeAll(true);
     const wide = width / height >= 1.04 || width >= 810;
-    const footer = cloud ? 25 : 0;
-    const extra = cloud && !wide ? 49 : 0;
+    const online = cloud || this.guestLogin;
+    const footer = online ? 25 : 0;
+    const extra = online && !wide ? 49 : 0;
     const h = extra + (wide ? 770 : 828) + (this.saved ? 52 : 0) + footer;
     const scale = Math.max(0.01, Math.min((height - 14) / h, (width - 20) / (wide ? 874 : 345), 1.65));
     const w = Math.min((width - 20) / scale, wide ? 940 : 490);
@@ -106,18 +108,19 @@ export class MenuScene extends Phaser.Scene {
     for (const endless of [false, true]) {
       const active = endless === this.endless;
       button(this, root, {
-        x: cx - (cloud && wide ? 94 : 0) + (endless ? 1 : -1) * 79, y: modeY, w: 150, h: 41,
+        x: cx - (online && wide ? 94 : 0) + (endless ? 1 : -1) * 79, y: modeY, w: 150, h: 41,
         iconName: endless ? 'flag' : 'crown', label: endless ? 'Endless' : 'Classic', fontSize: 14,
         textColor: active ? COLORS.goldLight : COLORS.muted, selected: active,
         fill: active ? 0x6b421d : COLORS.panelDark, onClick: () => this.mode(endless)
       });
     }
-    if (cloud) button(this, root, {
+    if (online) button(this, root, {
       x: wide ? cx + 158 : cx, y: modeY + extra, w: wide ? 182 : 308, h: 41,
-      label: 'Rival Kingdoms', iconName: 'swords', fontSize: 13,
+      label: cloud ? 'Rival Kingdoms' : 'Sign in', iconName: cloud ? 'swords' : 'lock', fontSize: 13,
       fill: 0x25284d, textColor: COLORS.goldLight, stroke: 0x9f885a,
       onClick: () => {
         if (this.checking || this.starting || this.room) return;
+        if (this.guestLogin) return window.location.assign(this.guestLogin);
         this.room = new KingdomSession(this, cloud.owner);
       }
     });
@@ -165,8 +168,10 @@ export class MenuScene extends Phaser.Scene {
         onClick: () => this.resume()
       });
     }
-    if (cloud) {
-      this.syncLabel = text(this, root, cx, h - 43, this.checking ? 'Checking cloud save…' : syncMessage(), {
+    if (online) {
+      const message = this.guestLogin ? 'Sign in for cloud saves and multiplayer'
+        : this.checking ? 'Checking cloud save…' : syncMessage();
+      this.syncLabel = text(this, root, cx, h - 43, message, {
         fontSize: '13px', color: cssColor(COLORS.goldLight), origin: 0.5, strokeThickness: 3
       });
     }
@@ -303,6 +308,7 @@ export class MenuScene extends Phaser.Scene {
       if (event.key === 'Enter') this.startLeader(this.replacing);
       return;
     }
+    if (this.guestLogin && event.key.toLowerCase() === 'l') return window.location.assign(this.guestLogin);
     if (event.key.toLowerCase() === 'e') return this.mode(!this.endless);
     if (event.key.toLowerCase() === 'r') return this.resume();
     if (['1','2','3'].includes(event.key)) this.choose(Number(event.key)-1);

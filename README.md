@@ -6,7 +6,7 @@ This branch introduces illustrated leaders and recruits, three painted landscape
 
 ## Standalone Cloudflare deployment
 
-Follow the [installation and release guide](CLOUDFLARE.md) for authenticated browser and home-screen play on one private hostname. The Cloudflare build uses Workers Static Assets, Cloudflare Access, R2 and D1. Run `npm ci`, `npm test`, `npm run cf:migrate:local` and `npm run cf:check` with Node 24 to verify it locally. The production configuration is a separate, ignored copy. No deployment runs during installation or testing.
+Follow the [installation and release guide](CLOUDFLARE.md) for browser and home-screen play. Anyone can play Classic or Endless at the root URL. Guest Endless progress stays in this browser. Choose **Sign in** to open the online game at `/api/play` for cloud saves and Rival Kingdoms. The Cloudflare build uses Workers Static Assets, Cloudflare Access, R2 and D1. Run `npm ci`, `npm test`, `npm run cf:migrate:local` and `npm run cf:check` with Node 24 to verify it locally. The production configuration is a separate, ignored copy. No deployment runs during installation or testing.
 
 ## Run
 
@@ -20,7 +20,7 @@ Tap the music note or press **M** to hear the score from the title screen. Choos
 
 ## Rival Kingdoms
 
-On the hosted site choose **Rival Kingdoms → Create a room**. Share the six-character code with up to three people who already have site access. Use separate signed-in accounts. Each player selects a different leader. Start when everyone is in the lobby. AI fills empty seats, including all three for solo practice.
+On the hosted site sign in and choose **Rival Kingdoms → Create a room**. Share the six-character code with up to three people who already have site access. Use separate signed-in accounts. Each player selects a different leader. Start when everyone is in the lobby. AI fills empty seats, including all three for solo practice.
 
 - **Shop together.** Each figure starts with 15, 10, 8, 6, 5 or 4 copies in Eras 1 through 6 respectively. Select **Shared pool** to see copies still available. Shops and pending Discoveries reserve copies. Refreshing, releasing offers, selling and elimination put copies back. Freezing keeps offers reserved. A triple holds three copies. A Legend earned through Renown holds one.
 - **Prepare for 60 seconds.** Scout the rival Courts, then tap the swords and lock a secret Battle Plan. The round starts early once everyone is ready. If time expires the AI completes unfinished orders, including those of disconnected players. Sun Tzu gives eight seconds to react to a locked plan unless Machiavelli blocks the reveal.

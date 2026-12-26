@@ -8,13 +8,15 @@ import { createGame } from '../src/game/engine.js';
 let mf, sign, send, db, phone, desktop, guest;
 async function device(name) {
   const jwt = await sign(name);
-  const res = await send('/', jwt);
+  const res = await send('/api/play', jwt, { headers: { 'Sec-Fetch-Site': 'cross-site' } });
   assert.equal(res.status, 200);
   assert.equal(res.headers.get('cache-control'), 'private, no-store');
   const html = await res.text();
   assert.ok(!html.includes(jwt) && !html.includes('@example.test'));
   const owner = html.match(/name="dynasty-owner" content="(cf1-[a-f0-9]{64})"/)?.[1];
   assert.ok(owner);
+  assert.ok(html.includes('<head><base href="/">') && !html.includes('guest-login'));
+  assert.match(res.headers.get('content-security-policy'), /base-uri 'self'/);
   const api = (path, body, extra) => send('/api/' + path, jwt, {
     method: body === undefined ? 'GET' : path === 'room' ? 'POST' : 'PUT',
     headers: { 'Content-Type': 'application/json', 'X-Dynasty-Owner': owner, Origin: origin, ...extra },
@@ -30,9 +32,21 @@ before(async () => {
 });
 after(async () => mf?.dispose());
 
-test('no credentials or spoofed preview headers cannot open any game surface', async () => {
-  for (const path of ['/', '/index.html', '/assets/icon-180.png', '/manifest.webmanifest',
-    '/src/main.js', '/api/dynasty', '/api/room']) {
+test('guest pages never contain a cloud identity or require a valid session', async () => {
+  for (const path of ['/', '/index.html']) {
+    for (const token of [null, 'stale', phone.jwt]) {
+      const res = await send(path, token);
+      assert.equal(res.status, 200);
+      const html = await res.text();
+      assert.ok(html.includes('name="guest-login" content="/api/play"'));
+      assert.ok(!html.includes('dynasty-owner') && !html.includes(phone.owner));
+    }
+    assert.equal((await send(path, null, { method: 'POST' })).status, 405);
+  }
+});
+
+test('online play, cloud saves and rooms require a verified player', async () => {
+  for (const path of ['/api/play', '/api/dynasty', '/api/room']) {
     const res = await send(path, null, { headers: { 'oai-authenticated-user-id': 'alice',
       'Cf-Access-Authenticated-User-Email': 'alice@example.test', 'X-Dynasty-Owner': phone.owner } });
     assert.equal(res.status, 401, path);
@@ -45,7 +59,7 @@ test('rejects malformed, invalid, expired, premature, mis-scoped and non-user JW
   const bad = ['bad', await sign('alice', {}, other.privateKey)];
   for (const claim of [{ exp: 1 }, { exp: undefined }, { nbf: 4102444800 }, { iss: 'https://other.test' },
     { aud: ['another'] }, { type: 'org' }, { sub: '' }, { email: undefined }]) bad.push(await sign('alice', claim));
-  for (const jwt of bad) assert.equal((await send('/', jwt)).status, 401);
+  for (const jwt of bad) assert.equal((await send('/api/play', jwt)).status, 401);
 });
 
 test('configuration, host, origin, account and request size checks fail closed', async () => {
@@ -61,11 +75,11 @@ test('configuration, host, origin, account and request size checks fail closed',
   assert.equal((await phone.api('room', { action: 'create', value: 'a'.repeat(1024) })).status, 413);
 });
 
-test('authenticated installation files load with correct MIME types and private caching', async () => {
+test('public installation files load with correct MIME types and private caching', async () => {
   for (const [path, type] of [['manifest.webmanifest', 'application/manifest+json'], ['assets/icon-180.png', 'image/png'],
     ['assets/icon-192.png', 'image/png'], ['assets/icon-512.png', 'image/png'], ['assets/battle.mp3', 'audio/mpeg'],
     ['vendor/phaser.min.js', 'text/javascript'], ['src/main.js', 'text/javascript']]) {
-    const r = await send('/' + path, phone.jwt);
+    const r = await send('/' + path, null);
     assert.equal(r.status, 200, path);
     assert.equal(r.headers.get('content-type').split(';')[0], type);
     assert.match(r.headers.get('cache-control'), /private/);

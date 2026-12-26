@@ -6,7 +6,7 @@ import { rooms } from './rooms.js';
 const policy = [
   "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:", "media-src 'self' blob:", "object-src 'none'",
-  "base-uri 'none'", "frame-ancestors 'none'", "form-action 'none'"
+  "base-uri 'self'", "frame-ancestors 'none'", "form-action 'none'"
 ].join('; ');
 
 async function route(request, env) {
@@ -14,11 +14,16 @@ async function route(request, env) {
   const { origin, pathname } = new URL(request.url);
   if (origin !== env.GAME_ORIGIN) return json({ error: 'Wrong game address.' }, 403);
 
-  const owner = await player(request, env).catch(() => null);
-  if (!owner) return json({ error: 'Reload and sign in again.' }, 401);
-
   const method = request.method;
-  if (pathname.startsWith('/api/')) {
+  let owner = null;
+  if (pathname === '/api' || pathname.startsWith('/api/')) {
+    owner = await player(request, env).catch(() => null);
+    if (!owner) return json({ error: 'Reload and sign in again.' }, 401);
+  }
+
+  // Access redirects the browser back to the signed-in document across sites.
+  // Only data requests must originate inside the game.
+  if (owner && pathname !== '/api/play') {
     const site = request.headers.get('Sec-Fetch-Site');
     const source = request.headers.get('Origin');
     if ((site && site !== 'same-origin') || (source && source !== origin)
@@ -29,9 +34,11 @@ async function route(request, env) {
   }
 
   if (!['GET', 'HEAD'].includes(method)) return json({ error: 'Method not allowed.' }, 405);
-  if (pathname === '/' || pathname === '/index.html') {
-    const meta = '<meta name="dynasty-owner" content="' + owner + '">';
-    return new Response(method === 'HEAD' ? null : page.replace('</head>', meta + '</head>'), {
+  if (pathname === '/' || pathname === '/index.html' || pathname === '/api/play') {
+    const meta = owner
+      ? '<base href="/"><meta name="dynasty-owner" content="' + owner + '">'
+      : '<meta name="guest-login" content="/api/play">';
+    return new Response(method === 'HEAD' ? null : page.replace('<head>', '<head>' + meta), {
       headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': policy,
         'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY' }
     });
