@@ -7,6 +7,12 @@ const key = 'crown-and-chronicle.room.';
 const leader = id => leaderById(id).name;
 const isCode = value => /^[A-Z2-9]{6}$/.test(value);
 
+// Keep departure controls out of the normal play path.
+function roomOptions(lobby = false) {
+  return `<details class="rk-options"><summary>Room options</summary>
+    ${button(lobby ? 'leave' : 'exit', lobby ? 'Leave lobby' : 'Leave match')}</details>`;
+}
+
 function exitNotice(data) {
   if (data.phase !== 'lobby') return 'AI will play for you. You can rejoin with the room code.';
   if (data.roster.length === 1) return 'You’re the last player. Leaving will close this room and retire its code.';
@@ -33,7 +39,7 @@ function lobby(data) {
     <label>Your leader<select data-leader>${choices}</select></label>
     <p>${leaderById(mine.leaderId).decree}</p>
     ${data.index === 0 ? button('start', data.roster.length === 1 ? 'Practice with 3 AI' : 'Start match', true) : '<p>Waiting for the host to start…</p>'}
-    ${button('leave','Leave lobby')}`;
+    ${roomOptions(true)}`;
 }
 
 function scores(d) {
@@ -50,14 +56,14 @@ function scores(d) {
     }).join('')}
     <div class="rk-list">${standings(d)}</div>
     ${winner ? '' : '<p data-timer></p>'}
-    ${button('exit',winner ? 'Return to title' : 'Back to title · AI will play')}`;
+    ${winner ? button('exit', 'Return to title') : roomOptions()}`;
 }
 
 function inventory(d) {
   return `<div class="rk-eyebrow">ROOM ${d.code}</div><h2>Shared pool</h2>
     <p>These copies are still available. Shops and discoveries reserve their offers. Selling a triple returns three copies.</p>
     <div class="rk-stock">${FIGURES.map(c => `<div><span>${c.era} · ${c.name}</span><b>${d.left[c.id]}</b></div>`).join('')}</div>
-    ${button('close','Back to Court',true)}${button('exit','Back to title · AI will play')}`;
+    ${button('close','Back to Court',true)}${roomOptions()}`;
 }
 
 export class KingdomSession {
@@ -108,8 +114,11 @@ export class KingdomSession {
   show(html) {
     if (html === this.html && this.dialog.open) return;
     const y = this.dialog.scrollTop;
+    const optionsOpen = this.dialog.open && this.dialog.querySelector('.rk-options')?.open;
     this.html = html;
     this.dialog.innerHTML = html + '<p role="status"></p>';
+    const options = this.dialog.querySelector('.rk-options');
+    if (options && optionsOpen) options.open = true;
     this.dialog.scrollTop = y;
     if (!this.dialog.open) {
       this.menu.game.input.enabled = false;
@@ -168,6 +177,8 @@ export class KingdomSession {
   click(action) {
     if (this.confirmation || this.closed) return;
     if (action === 'leave' || action === 'exit') {
+      const options = this.dialog.querySelector('.rk-options');
+      if (options) options.open = false;
       if (this.sending) return;
       if (this.data && this.data.phase !== 'finished') return this.askToExit();
       return this.exit();

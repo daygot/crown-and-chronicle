@@ -52,7 +52,7 @@ export class BattleScene extends Phaser.Scene {
       this.campaign.session.display();
       return;
     }
-    this.scene.start('Game', this.campaign);
+    this.scene.start(this.campaign.run?.tutorial ? 'Tutorial' : 'Game', this.campaign);
   }
 
   layout() {

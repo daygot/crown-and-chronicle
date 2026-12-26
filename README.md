@@ -6,13 +6,17 @@ This branch introduces illustrated leaders and recruits, three painted landscape
 
 ## Standalone Cloudflare deployment
 
-Follow the [installation and release guide](CLOUDFLARE.md) for browser and home-screen play. Anyone can play Classic or Endless at the root URL. Guest Endless progress stays in this browser. Choose **Sign in** to open the online game at `/api/play` for cloud saves and Rival Kingdoms. The Cloudflare build uses Workers Static Assets, Cloudflare Access, R2 and D1. Run `npm ci`, `npm test`, `npm run cf:migrate:local` and `npm run cf:check` with Node 24 to verify it locally. The production configuration is a separate, ignored copy. No deployment runs during installation or testing.
+Follow the [installation and release guide](CLOUDFLARE.md) for browser and home-screen play. Anyone can play the Tutorial, Classic or Endless at the root URL. Guest Endless progress stays in this browser. Choose **Sign in** to open the online game at `/api/play` for cloud saves and Rival Kingdoms. The Cloudflare build uses Workers Static Assets, Cloudflare Access, R2 and D1. Run `npm ci`, `npm test`, `npm run cf:migrate:local` and `npm run cf:check` with Node 24 to verify it locally. The production configuration is a separate, ignored copy. No deployment runs during installation or testing.
 
 ## Run
 
 Open the game preview or run `python3 -m http.server 8000` from the repository root and visit [localhost:8000](http://localhost:8000). This static version runs entirely in the browser with Phaser 4 and stores saves locally. No build step is required.
 
 Choose **Classic** for a single contest against three rivals or **Endless** for an ongoing dynasty. Then choose your leader.
+
+## Tutorial
+
+Choose **Tutorial** or press **T** on the title screen. Play as Napoleon, recruit a Border Envoy, freeze a second copy, choose a Battle Plan and read the result. In round two, recruit the pair and issue a Decree. You can take this Court straight into Classic, retry, or return to the title screen. Practice runs leave your Endless save and multiplayer rooms alone.
 
 ## Music
 
@@ -25,6 +29,7 @@ On the hosted site sign in and choose **Rival Kingdoms → Create a room**. Shar
 - **Shop together.** Each figure starts with 15, 10, 8, 6, 5 or 4 copies in Eras 1 through 6 respectively. Select **Shared pool** to see copies still available. Shops and pending Discoveries reserve copies. Refreshing, releasing offers, selling and elimination put copies back. Freezing keeps offers reserved. A triple holds three copies. A Legend earned through Renown holds one.
 - **Prepare for 60 seconds.** Scout the rival Courts, then tap the swords and lock a secret Battle Plan. The round starts early once everyone is ready. If time expires the AI completes unfinished orders, including those of disconnected players. Sun Tzu gives eight seconds to react to a locked plan unless Machiavelli blocks the reveal.
 - **Watch the campaign.** Both battles resolve on the server. Skip the animation to see results or replay either fight. Three survivors rotate a bye, then the final two fight head to head. Eliminated players can spectate.
+- **Leave intentionally.** Open **Room options** in the lobby, Shared pool or round results and confirm your choice. During a match the AI takes over until you return.
 - **Rejoin.** Use the same account and room code. The most recent code is remembered in this browser. After six hours without an update the room expires. Room state is independent of the Endless save.
 
 The Worker handles `/api/room` with a D1 binding named `DB`. Apply the ordered SQL files under `drizzle/` before serving. The local preview uses in-memory SQLite under Node 24. The static Python server supports only single-player modes. Multiplayer clients poll for changes, and the first authenticated player request after a deadline advances that phase. Without anyone connected, the room waits for a returning player.

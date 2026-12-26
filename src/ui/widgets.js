@@ -341,6 +341,10 @@ export function drawCard(scene, root, opts) {
   root.add(g);
   g.fillStyle(0x030617,.72).fillRoundedRect(left-2,top+2,w+4,h+3,5);
   g.fillStyle(0x0e1429).fillRoundedRect(left,top,w,h,4);
+  if (opts.guided) {
+    g.lineStyle(6, COLORS.gold, .45).strokeRoundedRect(left-2, top-2, w+4, h+4, 4);
+    g.lineStyle(2, COLORS.goldLight).strokeRoundedRect(left-2, top-2, w+4, h+4, 4);
+  }
   if (lit) {
     g.lineStyle(5,0xffbb50,.32).strokeRoundedRect(left,top,w,h,4);
     g.lineStyle(2,0xffd88c).strokeRoundedRect(left,top,w,h,4);

@@ -84,7 +84,7 @@ export class GameScene extends Phaser.Scene {
     }
     if (!this.modal) this.checkpoint();
     this.layout();
-    if (!this.modal) chapter(this, this.root, this.uiW/2, 300, this.uiW, `ROUND ${this.run.round}`,
+    if (!this.modal && !this.run.tutorial) chapter(this, this.root, this.uiW/2, 300, this.uiW, `ROUND ${this.run.round}`,
       this.resuming ? 'Your reign resumes' : 'Your reign begins', 'crown');
   }
 
@@ -259,6 +259,7 @@ export class GameScene extends Phaser.Scene {
       if (selected) this.pinned = { ...details, rect: {x, y: y-h/2, h} };
       drawCard(this, this.root, {
         cx: x, cy: y, w, h, figure, selected, tooltip: details.content,
+        guided: !owned && this.lesson?.offer === i && !this.selected,
         arrive: owned && this.arrival === figure.uid,
         deal: !owned && this.deal && !this.modal, delay: i*46,
         onClick: () => {
@@ -570,6 +571,7 @@ export class GameScene extends Phaser.Scene {
     this.selected = null;
     this.toast = null;
     this.render();
+    if (this.run.tutorial) return;
     const turning = this.run.activeTurningPoint;
     const heading = `ROUND ${this.run.round}`;
     chapter(this, this.root, this.uiW/2, 300, this.uiW, heading,

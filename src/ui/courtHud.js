@@ -135,6 +135,10 @@ export function drawActions(scene) {
     if (battle && !blocked) {
       for (const d of [-1,1]) band.fillStyle(COLORS.goldLight).fillTriangle(x+d*30,y-5,x+d*35,y,x+d*30,y+5);
     }
+    if (scene.lesson?.symbol === symbol) {
+      band.lineStyle(3, COLORS.goldLight).strokeCircle(x, y, radius+6);
+      band.fillStyle(COLORS.goldLight).fillTriangle(x-7, y-radius-19, x+7, y-radius-19, x, y-radius-10);
+    }
     const meta = cost == null ? '' : cost ? `${cost} Authority` : 'Free';
     scene.infoTarget(x, y, step - 3, 58, {
       title: scene.coarse ? title : `${title}  [${key}]`, meta, body, note: blocked, noteColor: 0xffaa99

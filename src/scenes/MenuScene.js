@@ -80,7 +80,7 @@ export class MenuScene extends Phaser.Scene {
     const wide = width / height >= 1.04 || width >= 810;
     const online = cloud || this.guestLogin;
     const footer = online ? 25 : 0;
-    const extra = online && !wide ? 49 : 0;
+    const extra = wide ? 0 : 49;
     const h = extra + (wide ? 770 : 828) + (this.saved ? 52 : 0) + footer;
     const scale = Math.max(0.01, Math.min((height - 14) / h, (width - 20) / (wide ? 874 : 345), 1.65));
     const w = Math.min((width - 20) / scale, wide ? 940 : 490);
@@ -108,14 +108,21 @@ export class MenuScene extends Phaser.Scene {
     for (const endless of [false, true]) {
       const active = endless === this.endless;
       button(this, root, {
-        x: cx - (online && wide ? 94 : 0) + (endless ? 1 : -1) * 79, y: modeY, w: 150, h: 41,
+        x: cx - (wide ? (online ? 176 : 79) : 0) + (endless ? 1 : -1) * 79, y: modeY, w: 150, h: 41,
         iconName: endless ? 'flag' : 'crown', label: endless ? 'Endless' : 'Classic', fontSize: 14,
         textColor: active ? COLORS.goldLight : COLORS.muted, selected: active,
         fill: active ? 0x6b421d : COLORS.panelDark, onClick: () => this.mode(endless)
       });
     }
+    button(this, root, {
+      x: wide ? cx + (online ? 66 : 158) : cx - (online ? 90 : 0),
+      y: modeY + extra, w: wide ? 158 : online ? 128 : 308, h: 41,
+      label: 'Tutorial', iconName: 'book-open', fontSize: 14,
+      fill: 0x153539, textColor: COLORS.goldLight, stroke: 0x70b2a4,
+      onClick: () => this.tutorial()
+    });
     if (online) button(this, root, {
-      x: wide ? cx + 158 : cx, y: modeY + extra, w: wide ? 182 : 308, h: 41,
+      x: wide ? cx + 243 : cx + 68, y: modeY + extra, w: wide ? 176 : 172, h: 41,
       label: cloud ? 'Rival Kingdoms' : 'Sign in', iconName: cloud ? 'swords' : 'lock', fontSize: 13,
       fill: 0x25284d, textColor: COLORS.goldLight, stroke: 0x9f885a,
       onClick: () => {
@@ -193,6 +200,12 @@ export class MenuScene extends Phaser.Scene {
       button(this, root, { x: cx + 74, y: y + 43, w: 134, h: 44, label: 'Start new', stroke: COLORS.red,
         onClick: () => this.startLeader(this.replacing) });
     }
+  }
+
+  tutorial() {
+    if (this.starting || this.room || this.replacing != null || this.checking) return;
+    this.starting = true;
+    this.scene.start('Tutorial', {});
   }
 
   mode(endless) {
@@ -308,6 +321,7 @@ export class MenuScene extends Phaser.Scene {
       if (event.key === 'Enter') this.startLeader(this.replacing);
       return;
     }
+    if (event.key.toLowerCase() === 't') return this.tutorial();
     if (this.guestLogin && event.key.toLowerCase() === 'l') return window.location.assign(this.guestLogin);
     if (event.key.toLowerCase() === 'e') return this.mode(!this.endless);
     if (event.key.toLowerCase() === 'r') return this.resume();

@@ -4,6 +4,7 @@
 import { installMusic } from './music.js';
 import { KingdomsScene } from './scenes/KingdomsScene.js';
 import { MenuScene } from './scenes/MenuScene.js';
+import { TutorialScene } from './scenes/TutorialScene.js';
 import { GameScene } from './scenes/GameScene.js';
 import { BattleScene } from './scenes/BattleScene.js';
 import { themeValue } from './theme.js';
@@ -43,5 +44,5 @@ window.game = new Phaser.Game({
     activePointers: 3
   },
 
-  scene: [MenuScene, GameScene, KingdomsScene, BattleScene]
+  scene: [MenuScene, GameScene, TutorialScene, KingdomsScene, BattleScene]
 });
