@@ -199,6 +199,28 @@ html, body { background: #080e21; color: #fff5dc; }
 .rk button, .rk input, .rk select, .save-choice button { border-radius: 3px; }
 .rk button, .save-choice button { box-shadow: inset 0 0 0 2px #10142c44, 0 3px 10px #0608176e; }
 .rk::backdrop, .save-choice::backdrop { background: #03071b99; backdrop-filter: blur(6px); }
+.rk button[data-action="leave"] {
+  display: block;
+  width: fit-content;
+  margin: 20px auto 0;
+  min-height: 44px;
+  padding: 10px 22px;
+  background: transparent;
+  color: #ffc0ab;
+  border-color: #976457;
+  box-shadow: none;
+}
+.rk-confirm { width: min(92vw, 390px); padding: 22px; }
+.rk-confirm::backdrop { background: #03071bc9; }
+.rk-confirm .rk-line { margin-top: 20px; }
+.rk-confirm button { flex: 1; padding: 12px 6px; }
+.rk-confirm button[data-action="confirm-exit"] {
+  background: #422436;
+  color: #ffd2bc;
+  border-color: #bd7967;
+}
+.rk-confirm button:disabled { opacity: .55; cursor: default; }
+.rk-confirm button:focus-visible { outline: 2px solid #ffe5ac; outline-offset: 3px; }
 
 /* The score control stays outside Phaser's pointer and keyboard shortcuts. */
 #music {

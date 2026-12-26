@@ -7,6 +7,13 @@ const key = 'crown-and-chronicle.room.';
 const leader = id => leaderById(id).name;
 const isCode = value => /^[A-Z2-9]{6}$/.test(value);
 
+function exitNotice(data) {
+  if (data.phase !== 'lobby') return 'AI will play for you. You can rejoin with the room code.';
+  if (data.roster.length === 1) return 'You’re the last player. Leaving will close this room and retire its code.';
+  if (data.index === 0) return 'The next player will become host and your seat will open up.';
+  return 'Your seat will open up. You can rejoin if there’s room before the match starts.';
+}
+
 function standings(data) {
   return data.roster.map((s, i) => `<div class="rk-row ${i === data.index ? 'yours' : ''}">
     <span>${s.name}${i === data.index ? ' · You' : ''}</span>
@@ -62,7 +69,7 @@ export class KingdomSession {
     this.dialog.setAttribute('aria-label', 'Rival Kingdoms');
     this.dialog.addEventListener('cancel', e => {
       e.preventDefault();
-      if (!this.data) this.exit();
+      if (!this.data && !this.sending) this.exit();
       else if (this.pool) this.hide();
     });
     this.dialog.addEventListener('click', e => {
@@ -92,6 +99,10 @@ export class KingdomSession {
       ${this.last ? button('return','Rejoin ' + this.last) : ''}
       <p>Unclaimed seats go to AI. A solo practice game uses the same rules.</p>${button('exit','Back')}`);
     this.timer = setInterval(() => this.clock(), 250);
+    this.warnOnNavigation = e => {
+      e.preventDefault();
+      e.returnValue = true;
+    };
   }
 
   show(html) {
@@ -108,6 +119,7 @@ export class KingdomSession {
   }
 
   hide() {
+    this.dismissExit();
     this.pool = false;
     if (this.dialog.open) {
       this.dialog.close();
@@ -115,8 +127,51 @@ export class KingdomSession {
     }
   }
 
+  // Keep this separate from the room dialog, which polls can redraw.
+  askToExit() {
+    if (this.confirmation || this.sending) return;
+    const inLobby = this.data.phase === 'lobby';
+    const prompt = this.confirmation = document.createElement('dialog');
+    prompt.className = 'rk rk-confirm';
+    prompt.setAttribute('aria-labelledby', 'rk-exit-title');
+    prompt.setAttribute('aria-describedby', 'rk-exit-note');
+    prompt.innerHTML = `<div class="rk-eyebrow">ROOM ${this.data.code}</div>
+      <h2 id="rk-exit-title">${inLobby ? 'Leave lobby?' : 'Return to title?'}</h2>
+      <p id="rk-exit-note">${exitNotice(this.data)}</p>
+      <div class="rk-line">${button('stay', 'Stay', true)}
+        ${button('confirm-exit', inLobby ? 'Leave lobby' : 'Leave match')}</div>`;
+    const leave = prompt.querySelector('[data-action="confirm-exit"]');
+    // A second tap from the original gesture must never confirm a departure.
+    leave.disabled = true;
+    this.armExit = setTimeout(() => { leave.disabled = false; }, 500);
+    prompt.addEventListener('keydown', e => e.stopPropagation());
+    prompt.oncancel = e => { e.preventDefault(); this.dismissExit(); };
+    prompt.querySelector('[data-action="stay"]').onclick = () => this.dismissExit();
+    leave.onclick = () => {
+      if (this.confirmation !== prompt || leave.disabled) return;
+      this.dismissExit();
+      if (inLobby) this.send('leave');
+      else this.exit();
+    };
+    document.body.append(prompt);
+    prompt.showModal();
+  }
+
+  dismissExit() {
+    if (!this.confirmation) return;
+    clearTimeout(this.armExit);
+    this.confirmation.close();
+    this.confirmation.remove();
+    this.confirmation = null;
+  }
+
   click(action) {
-    if (action === 'exit') return this.exit();
+    if (this.confirmation || this.closed) return;
+    if (action === 'leave' || action === 'exit') {
+      if (this.sending) return;
+      if (this.data && this.data.phase !== 'finished') return this.askToExit();
+      return this.exit();
+    }
     if (action === 'close') return this.hide();
     if (action === 'copy') {
       navigator.clipboard?.writeText(this.data.code).then(() => this.message('Code copied.')).catch(() => this.message(this.data.code));
@@ -179,8 +234,15 @@ export class KingdomSession {
       this.offset = data.now - Date.now();
       this.data = data;
       if (!before) try { localStorage.setItem(key + this.owner, data.code); } catch {}
-      if (data.phase === 'lobby') this.show(lobby(data));
-      else if (!this.scene) {
+      if (before?.phase !== data.phase) {
+        this.dismissExit();
+        if (data.phase === 'lobby') window.addEventListener('beforeunload', this.warnOnNavigation);
+        else window.removeEventListener('beforeunload', this.warnOnNavigation);
+      }
+      if (data.phase === 'lobby') {
+        this.show(lobby(data));
+        if (this.confirmation) this.confirmation.querySelector('p').textContent = exitNotice(data);
+      } else if (!this.scene) {
         if (!this.entering) {
           this.entering = true;
           this.hide();
@@ -243,6 +305,7 @@ export class KingdomSession {
 
   exit() {
     this.closed = true;
+    window.removeEventListener('beforeunload', this.warnOnNavigation);
     clearTimeout(this.poll);
     clearInterval(this.timer);
     this.hide();
