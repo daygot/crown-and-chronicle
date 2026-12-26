@@ -4,6 +4,10 @@ An auto-battler of leaders, legends, and long games. Build a Court, spend Author
 
 This branch introduces illustrated leaders and recruits, three painted landscapes and animated armored companies. Select reduced motion in your device settings to limit flourishes and weather effects. The private preview has its own saves and multiplayer rooms.
 
+## Standalone Cloudflare deployment
+
+Follow the [installation and release guide](CLOUDFLARE.md) for authenticated browser and home-screen play on one private hostname. The Cloudflare build uses Workers Static Assets, Cloudflare Access, R2 and D1. Run `npm ci`, `npm test`, `npm run cf:migrate:local` and `npm run cf:check` with Node 24 to verify it locally. The production configuration is a separate, ignored copy. No deployment runs during installation or testing.
+
 ## Run
 
 Open the game preview or run `python3 -m http.server 8000` from the repository root and visit [localhost:8000](http://localhost:8000). This static version runs entirely in the browser with Phaser 4 and stores saves locally. No build step is required.
@@ -51,7 +55,7 @@ Your Court, offers, pending choices, Legacies and recent Chronicle travel togeth
 
 If the connection drops, keep playing on the original device while browser storage is available. Reconnect and check for **Cloud synced** before switching devices. Save & Quit waits for cloud confirmation. If two devices made conflicting changes, compare the two summaries and choose which save to keep. The game cannot merge them.
 
-### Hosting and development
+### Original private preview and development
 
 Use Node 24 to run `npm run build` followed by `npm run validate`. The worker in `dist/server/index.js` serves the game and handles `/api/dynasty`. It requires a private authenticated site that supplies the trusted `oai-authenticated-user-id` header and an R2 binding named `BUCKET`. Only use a gateway that strips any client-supplied identity header and sets it from the authenticated session. Keep the worker behind that gateway.
 

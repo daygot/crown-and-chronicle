@@ -1,3 +1,8 @@
 dist/
 site.tar.gz
 generated_images/
+node_modules/
+.wrangler/
+.dev.vars*
+.env*
+wrangler.production.json

@@ -1,3 +1,4 @@
+import { readJson } from './body.js';
 import { createRoom, updateRoom, view } from './match.js';
 
 const ttl = 6 * 3600000;
@@ -10,9 +11,10 @@ export async function rooms(request, db, owner) {
     return reply({ error: 'Sign in again to play.' }, 403);
   if (!db) return reply({ error: 'Multiplayer is unavailable.' }, 503);
   if (request.method !== 'POST' || request.headers.get('content-type') !== 'application/json' ||
-      request.headers.get('sec-fetch-site') === 'cross-site' || Number(request.headers.get('content-length')) > 1024)
+      request.headers.get('sec-fetch-site') === 'cross-site')
     return reply({ error: 'Invalid request.' }, 400);
-  const cmd = await request.json().catch(() => null);
+  const { value: cmd, status } = await readJson(request, 1024);
+  if (status) return reply({ error: 'Invalid order.' }, status);
   if (!cmd || typeof cmd.action !== 'string' || JSON.stringify(cmd).length > 1024)
     return reply({ error: 'Invalid order.' }, 400);
   if (cmd.action === 'create') {

@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { configured } from '../worker/access.js';
+
+const read = file => JSON.parse(readFileSync(file, 'utf8'));
+const template = read('wrangler.json');
+const config = read('wrangler.production.json');
+assert.ok(configured(config.vars), 'Set GAME_ORIGIN, ACCESS_ISSUER and the application ACCESS_AUD');
+assert.deepEqual(config.routes, [{ pattern: new URL(config.vars.GAME_ORIGIN).hostname, custom_domain: true }]);
+assert.equal(config.workers_dev, false);
+assert.equal(config.preview_urls, false);
+assert.equal(config.main, 'worker/cloudflare.js');
+assert.deepEqual(config.assets, template.assets);
+assert.equal(config.assets.run_worker_first, true);
+assert.deepEqual(config.build, template.build);
+assert.equal(config.r2_buckets.length, 1);
+assert.equal(config.r2_buckets[0].binding, 'BUCKET');
+assert.ok(config.r2_buckets[0].bucket_name);
+assert.equal(config.d1_databases.length, 1);
+const [db] = config.d1_databases;
+assert.equal(db.binding, 'DB');
+assert.ok(db.database_name);
+assert.equal(db.migrations_dir, 'drizzle');
+assert.match(db.database_id, /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i);
+assert.notEqual(db.database_id, '00000000-0000-0000-0000-000000000000');
+console.log('Local configuration checks passed. Verify the Access policy and resource ownership separately.');
